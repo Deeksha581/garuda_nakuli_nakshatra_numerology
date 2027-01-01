@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { SocialLinks } from './SocialLinks';
 import { BootChatWidget } from './BootChatWidget';
-import { api } from '../api/client';
+import { api, getAnalyticsVisitorKey } from '../api/client';
 import { KUNDALI_CALCULATOR, NUMEROLOGY_CALCULATORS } from '../data/numerologyCalculators';
 import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
 
@@ -462,18 +462,48 @@ export function Layout() {
 
   useEffect(() => {
     if (location.pathname === '/admin') return;
-    let visitorKey = sessionStorage.getItem('siteVisitorKey');
-    if (!visitorKey) {
-      visitorKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      sessionStorage.setItem('siteVisitorKey', visitorKey);
-    }
+    const visitorKey = getAnalyticsVisitorKey();
     void api.logSiteEvent('page_view', location.pathname, visitorKey)
         .then(() => api.getSiteTrafficSummary())
         .then(setSiteTraffic)
         .catch((error: unknown) => console.error('Unable to record page view or refresh site traffic:', error));
+
+    try {
+      if (!sessionStorage.getItem('siteVisitorLocaleLogged')) {
+        sessionStorage.setItem('siteVisitorLocaleLogged', 'true');
+        void api.logSiteEvent('visitor_locale', navigator.language || 'unknown', visitorKey)
+          .catch((error: unknown) => console.error('Unable to record visitor locale:', error));
+      }
+    } catch (error) {
+      console.error('Unable to store visitor locale tracking preference:', error);
+    }
+
+    const sendHeartbeat = () => {
+      void api.sendHeartbeat(visitorKey, location.pathname)
+        .catch((error: unknown) => console.error('Unable to send active visitor heartbeat:', error));
+    };
+    sendHeartbeat();
+    const heartbeatInterval = window.setInterval(sendHeartbeat, 20_000);
+    return () => window.clearInterval(heartbeatInterval);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const trackConsultationClick = (event: MouseEvent) => {
+      if (window.location.pathname === '/admin') return;
+      const element = event.target instanceof Element ? event.target : null;
+      const link = element?.closest('a');
+      if (!link) return;
+      const label = (link.textContent || '').toLowerCase();
+      const path = new URL(link.href, window.location.origin).pathname;
+      if (/\b(book|consult|appointment)\b/.test(label) || /\/(booking|book|consultation)(\/|$)/i.test(path)) {
+        void api.logSiteEvent('book_consultation', path)
+          .catch((error: unknown) => console.error('Unable to record consultation click:', error));
+      }
+    };
+
+    document.addEventListener('click', trackConsultationClick);
+    return () => document.removeEventListener('click', trackConsultationClick);
+  }, []);
   const [toolsOpen, setToolsOpen] = useState(false);
 
   return (

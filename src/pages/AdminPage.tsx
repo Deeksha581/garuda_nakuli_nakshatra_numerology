@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Award,
   Bell,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   Clock3,
   Compass,
+  Download,
   Hash,
   Lock,
   Mail,
@@ -20,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Trash2,
   UserCheck,
   Users,
   Video,
@@ -60,6 +63,9 @@ export function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [liveStats, setLiveStats] = useState<Awaited<ReturnType<typeof api.getAdminLiveStats>> | null>(null);
+  const [liveStatsError, setLiveStatsError] = useState('');
+  const [leadDeletingId, setLeadDeletingId] = useState<number | null>(null);
   const [data, setData] = useState<Awaited<ReturnType<typeof api.getAdminDashboard>> | null>(
     null
   );
@@ -88,6 +94,7 @@ export function AdminPage() {
   const [userSearch, setUserSearch] = useState('');
   const [leadFilter, setLeadFilter] = useState<'ALL' | 'NEW' | 'CONTACTED' | 'RESOLVED'>('ALL');
   const [leadSearch, setLeadSearch] = useState('');
+  const [bookingSearch, setBookingSearch] = useState('');
   const [adminBookingSlots, setAdminBookingSlots] = useState<SlotItem[]>([]);
   const [bookingSlotSelections, setBookingSlotSelections] = useState<Record<number, string>>({});
   const [bookingActionId, setBookingActionId] = useState<number | null>(null);
@@ -203,13 +210,64 @@ export function AdminPage() {
   };
 
   const handleStatusChange = async (id: number, status: string) => {
-    await api.updateEnquiryStatus(adminKey, id, status);
-    await loadDashboard(adminKey);
+    setError('');
+    try {
+      await api.updateEnquiryStatus(adminKey, id, status);
+      await loadDashboard(adminKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update enquiry status.');
+    }
+  };
+
+  const handleDeleteEnquiry = async (id: number) => {
+    if (!window.confirm('Permanently delete this enquiry and its personal data? This cannot be undone.')) return;
+    setLeadDeletingId(id);
+    setError('');
+    try {
+      await api.deleteAdminEnquiry(adminKey, id);
+      await loadDashboard(adminKey);
+      setSuccessMsg('Enquiry and its personal data deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete enquiry.');
+    } finally {
+      setLeadDeletingId(null);
+    }
+  };
+
+  const exportFilteredLeads = () => {
+    const columns = [
+      ['Name', 'full_name'],
+      ['Email', 'email'],
+      ['Phone', 'phone'],
+      ['Service', 'service_category'],
+      ['Client type', 'client_type'],
+      ['Query', 'query_message'],
+      ['Status', 'status'],
+      ['Created at', 'created_at'],
+    ] as const;
+    const csvCell = (value: unknown) => {
+      let text = String(value ?? '');
+      if (/^[=+\-@]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      columns.map(([label]) => csvCell(label)).join(','),
+      ...filteredLeads.map((lead) =>
+        columns.map(([, field]) => csvCell(lead[field])).join(',')
+      ),
+    ];
+    const file = new Blob([rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'consultation-leads.csv';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleAdminBookingAction = async (
     id: number,
-    payload: { action: 'cancel' | 'mark_paid' } | { action: 'reschedule'; slotDate: string; slotTime: string },
+    payload: { action: 'cancel' | 'mark_paid' | 'mark_completed' } | { action: 'reschedule'; slotDate: string; slotTime: string },
   ) => {
     setBookingActionId(id);
     setError('');
@@ -226,7 +284,9 @@ export function AdminPage() {
         ? 'Appointment cancelled.'
         : payload.action === 'mark_paid'
           ? 'Payment confirmed and appointment confirmed.'
-          : 'Appointment rescheduled.';
+          : payload.action === 'mark_completed'
+            ? 'Appointment marked completed.'
+            : 'Appointment rescheduled.';
       setSuccessMsg(
         `${actionMessage} ${
           delivered
@@ -454,13 +514,58 @@ export function AdminPage() {
     });
   }, [data, leadFilter, leadSearch]);
 
+  const filteredBookings = useMemo(() => {
+    const query = bookingSearch.trim().toLowerCase();
+    return (data?.bookings || []).filter((booking) =>
+      !query || [
+        booking.full_name,
+        booking.email,
+        booking.phone,
+        booking.service_title,
+        booking.slot_date,
+        booking.slot_time,
+        booking.appointment_status,
+      ].some((value) => String(value || '').toLowerCase().includes(query))
+    );
+  }, [bookingSearch, data]);
+
   const conversionRate = useMemo(() => {
     const visitors = Number(data?.stats?.uniqueVisitors || 0);
     const leads = Number(data?.stats?.totalEnquiries || 0) + Number(data?.stats?.totalBookings || 0);
     if (visitors <= 0) return '0.0%';
     return `${((leads / visitors) * 100).toFixed(1)}%`;
   }, [data]);
-  const analytics = data?.analytics || { mode: 'local' as const, dailyTraffic: [], topPages: [] };
+  const analytics = data?.analytics || {
+    mode: 'local' as const,
+    dailyTraffic: [],
+    topPages: [],
+    calculatorBreakdown: [],
+    languageBreakdown: [],
+    funnel: [],
+  };
+
+  useEffect(() => {
+    if (!unlocked) return;
+    let active = true;
+    const refreshLiveStats = async () => {
+      try {
+        const stats = await api.getAdminLiveStats(adminKey);
+        if (active) {
+          setLiveStats(stats);
+          setLiveStatsError('');
+        }
+      } catch (err) {
+        if (active) setLiveStatsError(err instanceof Error ? err.message : 'Unable to load live visitors.');
+      }
+    };
+
+    void refreshLiveStats();
+    const interval = window.setInterval(() => void refreshLiveStats(), 10_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [adminKey, unlocked]);
 
   const filteredReports = useMemo(() => {
     const list = data?.reports || [];
@@ -639,16 +744,47 @@ export function AdminPage() {
               </div>
             )}
             {/* VISITOR & LEAD CONVERSION OVERVIEW */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              <div className="rounded-2xl border border-emerald-300 bg-white p-5 text-slate-900 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />
+                    Live Active Visitors
+                  </span>
+                  <Activity className="h-4 w-4 text-emerald-700" />
+                </div>
+                <div className="font-display mt-2 text-3xl font-bold text-slate-950">
+                  {liveStats ? liveStats.activeVisitors : '—'}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Active in the last 60 seconds</p>
+                {liveStatsError && <p className="mt-2 text-[11px] text-rose-700">{liveStatsError}</p>}
+                {liveStats?.storage === 'memory-fallback' && (
+                  <p className="mt-2 text-[11px] leading-4 text-amber-800">
+                    In-memory only; serverless instances may reset or undercount. Configure both Upstash variables for shared live counts.
+                  </p>
+                )}
+                {liveStats && liveStats.pages.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-[11px] text-slate-600">
+                    {liveStats.pages.slice(0, 3).map((page) => (
+                      <li key={page.page} className="flex justify-between gap-2">
+                        <span className="truncate">{page.page}</span><span>{page.count}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
               <div className="rounded-2xl border border-[#C59B27]/50 bg-white p-5 text-slate-900 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
                   <span>Public Site Visitors</span>
                   <Users className="h-4 w-4 text-[#8F6B12]" />
                 </div>
                 <div className="font-display mt-2 text-3xl font-bold text-slate-950">
-                  {renderCell(data.stats.uniqueVisitors)}
+                  {renderCell(data.stats.uniqueVisitorsAllTime)}
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">Unique live visitor sessions only</p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Today: {renderCell(data.stats.uniqueVisitorsToday)} · This week: {renderCell(data.stats.uniqueVisitorsThisWeek)}
+                </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
@@ -660,6 +796,28 @@ export function AdminPage() {
                   {renderCell(data.stats.pageViews)}
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">Local testing and admin visits excluded</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>Readings Generated Today</span>
+                  <Hash className="h-4 w-4 text-[#8F6B12]" />
+                </div>
+                <div className="font-display mt-2 text-3xl font-bold text-slate-950">
+                  {renderCell(data.stats.readingsToday)}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Successful calculator results</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>Upcoming Consultations</span>
+                  <CalendarCheck className="h-4 w-4 text-[#8F6B12]" />
+                </div>
+                <div className="font-display mt-2 text-3xl font-bold text-slate-950">
+                  {renderCell(data.stats.upcomingConsultations)}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Confirmed or awaiting payment</p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
@@ -699,6 +857,71 @@ export function AdminPage() {
                 <p className="mt-1 text-[11px] text-slate-500">Student portal accounts</p>
               </div>
             </div>
+
+            <section className="grid gap-4 lg:grid-cols-3">
+              <article className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
+                <h2 className="font-display text-lg font-bold text-slate-950">Readings by calculator</h2>
+                <p className="mt-1 text-[11px] text-slate-500">Successful anonymous calculations in the last 30 days.</p>
+                {analytics.calculatorBreakdown.length === 0 ? (
+                  <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">No readings recorded yet.</p>
+                ) : (
+                  <ul className="mt-4 space-y-3">
+                    {analytics.calculatorBreakdown.map((item) => {
+                      const maximum = Math.max(1, ...analytics.calculatorBreakdown.map((row) => row.readings));
+                      return (
+                        <li key={item.calculator}>
+                          <div className="flex justify-between gap-3 text-xs">
+                            <span className="truncate text-slate-700">{item.calculator.replace(/^calculator:/, '')}</span>
+                            <span className="font-bold text-slate-900">{item.readings}</span>
+                          </div>
+                          <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-[#C59B27]" style={{ width: `${(item.readings / maximum) * 100}%` }} />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </article>
+
+              <article className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
+                <h2 className="font-display text-lg font-bold text-slate-950">Visitor language / locale</h2>
+                <p className="mt-1 text-[11px] text-slate-500">Browser language preference only; this is not geolocation.</p>
+                {analytics.languageBreakdown.length === 0 ? (
+                  <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Locale totals will appear after visits are recorded.</p>
+                ) : (
+                  <ul className="mt-4 space-y-2">
+                    {analytics.languageBreakdown.map((item) => (
+                      <li key={item.locale} className="flex justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                        <span className="font-medium text-slate-700">{item.locale}</span>
+                        <span className="font-bold text-slate-900">{item.visitors}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+
+              <article className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
+                <h2 className="font-display text-lg font-bold text-slate-950">Today’s conversion funnel</h2>
+                <p className="mt-1 text-[11px] text-slate-500">Unique anonymous sessions at each step today.</p>
+                <ol className="mt-4 space-y-3">
+                  {analytics.funnel.map((item) => {
+                    const maximum = Math.max(1, ...analytics.funnel.map((row) => row.visitors));
+                    return (
+                      <li key={item.stage}>
+                        <div className="flex justify-between gap-3 text-xs">
+                          <span className="text-slate-700">{item.stage}</span>
+                          <span className="font-bold text-slate-900">{item.visitors}</span>
+                        </div>
+                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-full rounded-full bg-emerald-600" style={{ width: `${(item.visitors / maximum) * 100}%` }} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </article>
+            </section>
 
             <section className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
               <div className="border-b border-slate-200 pb-4">
@@ -1011,6 +1234,14 @@ export function AdminPage() {
                       {st}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={exportFilteredLeads}
+                    disabled={filteredLeads.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </button>
                 </div>
               </div>
 
@@ -1029,6 +1260,7 @@ export function AdminPage() {
                         <th className="py-3 pr-4">Query</th>
                         <th className="py-3 pr-4">Status</th>
                         <th className="py-3">Date</th>
+                        <th className="py-3 pl-4">Privacy</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1068,6 +1300,17 @@ export function AdminPage() {
                           </td>
                           <td className="whitespace-nowrap py-3 text-[11px] text-slate-500">
                             {renderCell(lead.created_at)}
+                          </td>
+                          <td className="py-3 pl-4">
+                            <button
+                              type="button"
+                              disabled={leadDeletingId === Number(lead.id)}
+                              onClick={() => void handleDeleteEnquiry(Number(lead.id))}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              {leadDeletingId === Number(lead.id) ? 'Deleting…' : 'Delete'}
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -1184,9 +1427,19 @@ export function AdminPage() {
                 </div>
                 <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Consultation bookings</h2>
                 <p className="mt-1 text-xs text-slate-500">Confirm manual QR payments only after verifying receipt. Reschedule confirmed appointments or cancel a booking.</p>
+                <input
+                  type="search"
+                  value={bookingSearch}
+                  onChange={(event) => setBookingSearch(event.target.value)}
+                  placeholder="Search name, contact, service, date, or status..."
+                  aria-label="Search consultation bookings"
+                  className="mt-4 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:max-w-md"
+                />
               </div>
-              {data.bookings.length === 0 ? (
-                <p className="mt-5 text-sm text-slate-500">No consultation bookings yet.</p>
+              {filteredBookings.length === 0 ? (
+                <p className="mt-5 text-sm text-slate-500">
+                  {data.bookings.length ? 'No bookings match your search.' : 'No consultation bookings yet.'}
+                </p>
               ) : (
                 <div className="mt-5 overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
@@ -1200,7 +1453,7 @@ export function AdminPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {data.bookings.map((booking) => {
+                      {filteredBookings.map((booking) => {
                         const id = Number(booking.id);
                         const currentKey = `${renderCell(booking.slot_date)}|${renderCell(booking.slot_time)}`;
                         const selectedKey = bookingSlotSelections[id] || currentKey;
@@ -1246,7 +1499,7 @@ export function AdminPage() {
                             </td>
                             <td className="py-3 pr-4">
                               <span className="font-semibold text-slate-800">{renderCell(booking.payment_status)}</span>
-                              <div className={`mt-1 font-bold ${activeStatus === 'CANCELLED' ? 'text-rose-600' : activeStatus === 'CONFIRMED' ? 'text-emerald-700' : 'text-amber-700'}`}>{activeStatus.replace('_', ' ')}</div>
+                              <div className={`mt-1 font-bold ${activeStatus === 'CANCELLED' ? 'text-rose-600' : ['CONFIRMED', 'COMPLETED'].includes(activeStatus) ? 'text-emerald-700' : 'text-amber-700'}`}>{activeStatus.replace('_', ' ')}</div>
                             </td>
                             <td className="py-3">
                               {activeStatus === 'PENDING_PAYMENT' && booking.payment_gateway === 'manual' && (
@@ -1263,7 +1516,21 @@ export function AdminPage() {
                                   {isBusy ? 'Saving…' : 'Confirm payment'}
                                 </button>
                               )}
-                              {activeStatus !== 'CANCELLED' ? (
+                              {activeStatus === 'CONFIRMED' && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (window.confirm('Mark this consultation as completed?')) {
+                                      void handleAdminBookingAction(id, { action: 'mark_completed' });
+                                    }
+                                  }}
+                                  className="mb-2 block rounded-lg bg-slate-800 px-3 py-1.5 font-bold text-white disabled:opacity-50"
+                                >
+                                  {isBusy ? 'Saving…' : 'Mark completed'}
+                                </button>
+                              )}
+                              {activeStatus !== 'CANCELLED' && activeStatus !== 'COMPLETED' ? (
                                 <button
                                   type="button"
                                   disabled={isBusy}

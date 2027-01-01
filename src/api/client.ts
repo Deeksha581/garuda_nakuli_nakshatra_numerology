@@ -66,6 +66,29 @@ export interface SiteTrafficSummary {
   mode: 'live' | 'local';
 }
 
+export interface ActiveVisitorStats {
+  activeVisitors: number;
+  pages: Array<{ page: string; count: number }>;
+  storage: 'upstash' | 'memory-fallback';
+  checkedAt: string;
+}
+
+export function getAnalyticsVisitorKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    let visitorKey = window.sessionStorage.getItem('siteVisitorKey');
+    if (!visitorKey) {
+      visitorKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `anon-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      window.sessionStorage.setItem('siteVisitorKey', visitorKey);
+    }
+    return visitorKey;
+  } catch {
+    return `anon-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
 const API_BASE = '';
 
 async function request<T>(
@@ -98,13 +121,26 @@ export const api = {
   getSiteTrafficSummary: () => request<SiteTrafficSummary>('/api/analytics/summary'),
 
   logSiteEvent: (
-    eventType: 'page_view' | 'share' | 'like',
+    eventType:
+      | 'page_view'
+      | 'share'
+      | 'like'
+      | 'reading_completed'
+      | 'visitor_locale'
+      | 'book_consultation'
+      | 'lead_submitted',
     target: string,
-    visitorKey = ''
+    visitorKey = getAnalyticsVisitorKey()
   ) =>
     request<{ recorded: boolean }>('/api/analytics/event', {
       method: 'POST',
       body: JSON.stringify({ eventType, target, visitorKey }),
+    }),
+
+  sendHeartbeat: (sessionId: string, page: string) =>
+    request<{ recorded: boolean; storage: 'upstash' | 'memory-fallback' }>('/api/heartbeat', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId, page }),
     }),
 
   saveUserReport: (payload: {
@@ -310,7 +346,7 @@ export const api = {
       };
     }>('/api/enquiries', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, visitorKey: getAnalyticsVisitorKey() }),
     }),
 
   getCompatibilityOfferInfo: () =>
@@ -347,7 +383,7 @@ export const api = {
       };
     }>('/api/bookings/manual', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, visitorKey: getAnalyticsVisitorKey() }),
     }),
 
   createCustomerWalletBooking: (
@@ -410,6 +446,11 @@ export const api = {
         chatInteractions: number;
         pageViews: number;
         uniqueVisitors: number;
+        uniqueVisitorsToday: number;
+        uniqueVisitorsThisWeek: number;
+        uniqueVisitorsAllTime: number;
+        readingsToday: number;
+        upcomingConsultations: number;
         contentShares: number;
         contentLikes: number;
         totalStudents: number;
@@ -418,6 +459,9 @@ export const api = {
         mode: 'live' | 'local';
         dailyTraffic: Array<{ day: string; pageViews: number; visitors: number }>;
         topPages: Array<{ path: string; views: number }>;
+        calculatorBreakdown: Array<{ calculator: string; readings: number }>;
+        languageBreakdown: Array<{ locale: string; visitors: number }>;
+        funnel: Array<{ stage: string; visitors: number }>;
       };
       enquiries: Array<Record<string, unknown>>;
       bookings: Array<Record<string, unknown>>;
@@ -461,6 +505,7 @@ export const api = {
     payload:
       | { action: 'cancel' }
       | { action: 'mark_paid' }
+      | { action: 'mark_completed' }
       | { action: 'reschedule'; slotDate: string; slotTime: string }
   ) =>
     request<{
@@ -471,6 +516,11 @@ export const api = {
       method: 'PATCH',
       headers: { 'x-admin-key': adminKey },
       body: JSON.stringify(payload),
+    }),
+
+  getAdminLiveStats: (adminKey: string) =>
+    request<ActiveVisitorStats>('/api/admin/live-stats', {
+      headers: { 'x-admin-key': adminKey },
     }),
 
     reviewAdminCoursePaymentRequest: (
@@ -593,6 +643,12 @@ export const api = {
       method: 'PATCH',
       headers: { 'x-admin-key': adminKey },
       body: JSON.stringify({ status }),
+    }),
+
+  deleteAdminEnquiry: (adminKey: string, id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/enquiries/${id}`, {
+      method: 'DELETE',
+      headers: { 'x-admin-key': adminKey },
     }),
 
   getAdminGallery: (adminKey: string) =>

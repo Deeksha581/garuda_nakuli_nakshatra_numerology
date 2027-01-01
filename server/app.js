@@ -28,6 +28,7 @@ import {
 } from './lib/notifications.js';
 import { calculateKundaliMatch } from './lib/kundali-matching.js';
 import { analyzeNumerologyProfile } from './lib/numerology.js';
+import { getActiveVisitorStats, recordActiveVisitor } from './lib/active-visitors.js';
 
 const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_DASHBOARD_PASSKEY ||
   (process.env.NODE_ENV === 'production' ? '' : 'nakuli5-admin-2026');
@@ -62,13 +63,26 @@ const CLIENT_URL = (
   'http://localhost:5173'
 ).replace(/\/$/, '');
 function getAnalyticsEnvironment() {
-  const deploymentUrl = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_APP_URL || CLIENT_URL;
+  const configuredUrl = process.env.PUBLIC_APP_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    CLIENT_URL;
+  const deploymentUrl = /^https?:\/\//i.test(configuredUrl) ? configuredUrl : `https://${configuredUrl}`;
   let isPublicUrl = false;
   try {
     const hostname = new URL(deploymentUrl).hostname.toLowerCase();
     isPublicUrl = !['localhost', '127.0.0.1', '::1'].includes(hostname) && !hostname.endsWith('.local');
   } catch { /* An invalid or missing public URL remains local/demo traffic. */ }
   return process.env.NODE_ENV === 'production' && isPublicUrl ? 'live' : 'local';
+}
+
+async function writeSiteEvent(db, eventType, target, visitorKey = '') {
+  const safeTarget = String(target || '/').slice(0, 160);
+  const safeVisitorKey = String(visitorKey || '').slice(0, 100);
+  return db.prepare(
+    'INSERT INTO site_events (event_type, target, visitor_key, created_at, environment) VALUES (?, ?, ?, ?, ?)'
+  ).run(eventType, safeTarget, safeVisitorKey, new Date().toISOString(), getAnalyticsEnvironment());
 }
 const MEMBERSHIP_PRICE_INR = 20;
 const CALCULATOR_UNLOCK_PRICE_INR = 20;
@@ -848,20 +862,43 @@ export function createApp() {
   // ==========================================
   // ANALYTICS (VIEWERS, LIKES, SHARES)
   // ==========================================
+  app.post('/api/heartbeat', async (req, res) => {
+    const sessionId = String(req.body?.sessionId || '');
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(sessionId)) {
+      return res.status(400).json({ error: 'A valid anonymous session ID is required.' });
+    }
+    try {
+      const { storage } = await recordActiveVisitor(sessionId, req.body?.page);
+      return res.json({ recorded: true, storage });
+    } catch (error) {
+      console.error('Unable to record active visitor heartbeat:', error);
+      return res.status(503).json({ error: 'Live visitor tracking is temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/admin/live-stats', requireAdmin, async (_req, res) => {
+    try {
+      return res.json(await getActiveVisitorStats());
+    } catch (error) {
+      console.error('Unable to load active visitor stats:', error);
+      return res.status(503).json({ error: 'Live visitor statistics are temporarily unavailable.' });
+    }
+  });
+
   app.post('/api/analytics/event', async (req, res) => {
     const { eventType, target = '/', visitorKey = '' } = req.body || {};
-    if (!['page_view', 'share', 'like'].includes(eventType)) {
+    if (![
+      'page_view',
+      'share',
+      'like',
+      'reading_completed',
+      'visitor_locale',
+      'book_consultation',
+      'lead_submitted',
+    ].includes(eventType)) {
       return res.status(400).json({ error: 'Unsupported analytics event.' });
     }
-    const safeTarget = String(target).slice(0, 160);
-    const safeVisitorKey = String(visitorKey).slice(0, 100);
-    const environment = getAnalyticsEnvironment();
-    const publicTrafficEnvironment = 'live';
-    (await getDb()
-      .prepare(
-        'INSERT INTO site_events (event_type, target, visitor_key, created_at, environment) VALUES (?, ?, ?, ?, ?)'
-      )
-      .run(eventType, safeTarget, safeVisitorKey, new Date().toISOString(), environment));
+    await writeSiteEvent(getDb(), eventType, target, visitorKey);
     return res.status(201).json({ recorded: true });
   });
 
@@ -965,6 +1002,52 @@ export function createApp() {
       (await db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'like' AND environment = ?").get(publicTrafficEnvironment))
         ?.count || 0;
     const totalStudents = (await db.prepare("SELECT COUNT(*) AS count FROM portal_users WHERE role = 'STUDENT'").get())?.count || 0;
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const todayStart = today.toISOString();
+    const weekStart = new Date(today);
+    weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+    const weekStartIso = weekStart.toISOString();
+    const readingWindow = new Date(today);
+    readingWindow.setUTCDate(readingWindow.getUTCDate() - 29);
+    const readingWindowIso = readingWindow.toISOString();
+    const uniqueVisitorsSince = async (since) => (await db.prepare(`
+      SELECT COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), CAST(id AS TEXT))) AS count
+      FROM site_events
+      WHERE event_type = 'page_view' AND environment = ? AND created_at >= ?
+    `).get(publicTrafficEnvironment, since))?.count || 0;
+    const uniqueVisitorsToday = await uniqueVisitorsSince(todayStart);
+    const uniqueVisitorsThisWeek = await uniqueVisitorsSince(weekStartIso);
+    const readingsToday = (await db.prepare(`
+      SELECT COUNT(*) AS count FROM site_events
+      WHERE event_type = 'reading_completed' AND environment = ? AND created_at >= ?
+    `).get(publicTrafficEnvironment, todayStart))?.count || 0;
+    const upcomingConsultations = (await db.prepare(`
+      SELECT COUNT(*) AS count FROM bookings
+      WHERE slot_date >= ? AND appointment_status IN ('CONFIRMED', 'PENDING_PAYMENT')
+    `).get(today.toISOString().slice(0, 10)))?.count || 0;
+    const calculatorBreakdown = (await db.prepare(`
+      SELECT target AS calculator, COUNT(*) AS readings
+      FROM site_events
+      WHERE event_type = 'reading_completed' AND environment = ? AND created_at >= ?
+      GROUP BY target ORDER BY readings DESC LIMIT 10
+    `).all(publicTrafficEnvironment, readingWindowIso));
+    const languageBreakdown = (await db.prepare(`
+      SELECT target AS locale,
+        COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), CAST(id AS TEXT))) AS visitors
+      FROM site_events
+      WHERE event_type = 'visitor_locale' AND environment = ?
+      GROUP BY target ORDER BY visitors DESC LIMIT 10
+    `).all(publicTrafficEnvironment));
+    const funnelRows = (await db.prepare(`
+      SELECT event_type,
+        COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), CAST(id AS TEXT))) AS visitors
+      FROM site_events
+      WHERE event_type IN ('page_view', 'reading_completed', 'book_consultation', 'lead_submitted')
+        AND environment = ? AND created_at >= ?
+      GROUP BY event_type
+    `).all(publicTrafficEnvironment, todayStart));
+    const funnelCounts = new Map(funnelRows.map((row) => [row.event_type, Number(row.visitors)]));
     const trafficSince = new Date();
     trafficSince.setUTCDate(trafficSince.getUTCDate() - 6);
     const trafficRows = (await db.prepare(`
@@ -1035,6 +1118,11 @@ export function createApp() {
         chatInteractions,
         pageViews,
         uniqueVisitors,
+        uniqueVisitorsToday,
+        uniqueVisitorsThisWeek,
+        uniqueVisitorsAllTime: uniqueVisitors,
+        readingsToday,
+        upcomingConsultations,
         contentShares,
         contentLikes,
         totalStudents,
@@ -1047,9 +1135,62 @@ export function createApp() {
       coursePaymentRequests,
       mediaMembershipRequests,
       calculatorUnlockRequests,
-      analytics: { mode: analyticsEnvironment, dailyTraffic, topPages },
+      analytics: {
+        mode: analyticsEnvironment,
+        dailyTraffic,
+        topPages,
+        calculatorBreakdown,
+        languageBreakdown,
+        funnel: [
+          { stage: 'Visitors', visitors: Number(funnelCounts.get('page_view') || 0) },
+          { stage: 'Completed reading', visitors: Number(funnelCounts.get('reading_completed') || 0) },
+          { stage: 'Clicked book consultation', visitors: Number(funnelCounts.get('book_consultation') || 0) },
+          { stage: 'Submitted lead / booking', visitors: Number(funnelCounts.get('lead_submitted') || 0) },
+        ],
+      },
       settings,
     });
+  });
+
+  app.patch('/api/admin/enquiries/:id', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').toUpperCase();
+    if (!Number.isSafeInteger(id) || id < 1 || !['NEW', 'CONTACTED', 'RESOLVED'].includes(status)) {
+      return res.status(400).json({ error: 'Choose a valid enquiry and status.' });
+    }
+
+    const updated = await getDb().prepare(
+      'UPDATE enquiries SET status = ? WHERE id = ?'
+    ).run(status, id);
+    if (updated.changes === 0) return res.status(404).json({ error: 'Enquiry not found.' });
+    return res.json({ updated: true });
+  });
+
+  app.delete('/api/admin/enquiries/:id', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Choose a valid enquiry to delete.' });
+    }
+
+    const db = getDb();
+    await db.exec('BEGIN IMMEDIATE');
+    let deleted;
+    try {
+      await db.prepare('DELETE FROM compatibility_offer_requests WHERE enquiry_id = ?').run(id);
+      await db.prepare(
+        "DELETE FROM notification_logs WHERE related_type = 'ENQUIRY' AND related_id = ?"
+      ).run(id);
+      deleted = await db.prepare('DELETE FROM enquiries WHERE id = ?').run(id);
+      if (deleted.changes === 0) {
+        await db.exec('ROLLBACK');
+        return res.status(404).json({ error: 'Enquiry not found.' });
+      }
+      await db.exec('COMMIT');
+    } catch (error) {
+      await db.exec('ROLLBACK');
+      throw error;
+    }
+    return res.json({ deleted: true });
   });
 
   app.get('/api/admin/course-payment-requests', requireAdmin, async (_req, res) => {
@@ -1208,8 +1349,8 @@ export function createApp() {
     const db = getDb();
     const booking = (await db.prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId));
     if (!booking) return res.status(404).json({ error: 'Booking not found.' });
-    if (booking.appointment_status === 'CANCELLED') {
-      return res.status(409).json({ error: 'This booking is already cancelled.' });
+    if (['CANCELLED', 'COMPLETED'].includes(booking.appointment_status)) {
+      return res.status(409).json({ error: `This booking is already ${booking.appointment_status.toLowerCase()}.` });
     }
 
     const { action, slotDate, slotTime } = req.body || {};
@@ -1228,6 +1369,19 @@ export function createApp() {
       }
       subject = `Manual payment confirmed: ${booking.reference_code}`;
       message = `Hello ${booking.full_name}, we have confirmed your payment for ${booking.service_title}. Your consultation is confirmed for ${booking.slot_date} at ${booking.slot_time}.`;
+    } else if (action === 'mark_completed') {
+      if (booking.appointment_status !== 'CONFIRMED') {
+        return res.status(409).json({ error: 'Only confirmed appointments can be marked completed.' });
+      }
+      const completed = await db.prepare(`
+        UPDATE bookings SET appointment_status = 'COMPLETED'
+        WHERE id = ? AND appointment_status = 'CONFIRMED'
+      `).run(bookingId);
+      if (completed.changes !== 1) {
+        return res.status(409).json({ error: 'This appointment was already updated.' });
+      }
+      subject = `Consultation completed: ${booking.reference_code}`;
+      message = `Hello ${booking.full_name}, your consultation for ${booking.service_title} has been marked completed. Thank you for booking with us.`;
     } else if (action === 'cancel') {
       const cancelled = (await db.prepare(`
         UPDATE bookings SET appointment_status = 'CANCELLED'
@@ -2711,6 +2865,7 @@ export function createApp() {
       dob = '',
       queryMessage,
       compatibilityOfferRequested = false,
+      visitorKey = '',
     } = req.body || {};
     if (!fullName || String(fullName).trim().length < 2) {
       return res.status(400).json({ error: 'Full Name is required.' });
@@ -2809,6 +2964,8 @@ export function createApp() {
     }
 
     const enquiryId = Number(info.lastInsertRowid);
+    void writeSiteEvent(db, 'lead_submitted', `enquiry:${String(serviceCategory).slice(0, 100)}`, visitorKey)
+      .catch((error) => console.error('Unable to record enquiry conversion analytics:', error));
     const notifications = await dispatchAdminNotifications({
       relatedType: 'ENQUIRY',
       relatedId: enquiryId,
@@ -2871,6 +3028,7 @@ export function createApp() {
       slotDate,
       slotTime,
       notes = '',
+      visitorKey = '',
     } = req.body || {};
 
     if (!fullName || !email || !phone || !serviceId ||
@@ -2955,6 +3113,9 @@ export function createApp() {
       console.error('Consultation booking could not reserve its slot:', error);
       return res.status(500).json({ error: 'Could not reserve the selected consultation slot.' });
     }
+
+    void writeSiteEvent(db, 'lead_submitted', `booking:${bookingServiceTitle}`, visitorKey)
+      .catch((error) => console.error('Unable to record booking conversion analytics:', error));
 
     let notifications = null;
     if (isFree) {

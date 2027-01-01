@@ -103,7 +103,10 @@ export function KundaliMatchingCalculator() {
     setResult(null);
     setLoading(true);
     try {
-      setResult(await api.calculateKundaliMatch({ groom, bride }));
+      const match = await api.calculateKundaliMatch({ groom, bride });
+      setResult(match);
+      void api.logSiteEvent('reading_completed', 'calculator:kundali-matching')
+        .catch((eventError: unknown) => console.error('Unable to record Kundali analytics:', eventError));
     } catch (requestError) {
       setError(
         requestError instanceof Error

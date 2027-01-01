@@ -39,6 +39,79 @@ test('API endpoints and booking workflow', async (t) => {
     assert.ok(['live', 'local'].includes(data.mode));
   });
 
+  await t.test('heartbeat tracks active pages and requires the admin key for live stats', async () => {
+    const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    try {
+      const heartbeat = await fetch(`${baseUrl}/api/heartbeat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: 'test-session-001', page: '/services?email=private' }),
+      });
+      const heartbeatData = await heartbeat.json();
+      assert.equal(heartbeat.status, 200);
+      assert.equal(heartbeatData.storage, 'memory-fallback');
+
+      const unauthorized = await fetch(`${baseUrl}/api/admin/live-stats`);
+      assert.equal(unauthorized.status, 401);
+
+      const statsResponse = await fetch(`${baseUrl}/api/admin/live-stats`, {
+        headers: { 'x-admin-key': 'nakuli5-admin-2026' },
+      });
+      const stats = await statsResponse.json();
+      assert.equal(statsResponse.status, 200);
+      assert.ok(stats.activeVisitors >= 1);
+      assert.ok(stats.pages.some((page) => page.page === '/services'));
+    } finally {
+      if (redisUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = redisUrl;
+      if (redisToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = redisToken;
+    }
+  });
+
+  await t.test('admin analytics aggregates daily readings, locales, and funnel steps', async () => {
+    const oldNodeEnv = process.env.NODE_ENV;
+    const oldPublicAppUrl = process.env.PUBLIC_APP_URL;
+    process.env.NODE_ENV = 'production';
+    process.env.PUBLIC_APP_URL = 'https://analytics-test.example';
+    const visitorKey = `analytics-${crypto.randomUUID()}`;
+    try {
+      for (const [eventType, target] of [
+        ['page_view', '/test'],
+        ['visitor_locale', 'en-IN'],
+        ['reading_completed', 'calculator:test'],
+        ['book_consultation', '/contact'],
+        ['lead_submitted', 'enquiry:test'],
+      ]) {
+        const response = await fetch(`${baseUrl}/api/analytics/event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eventType, target, visitorKey }),
+        });
+        assert.equal(response.status, 201);
+      }
+
+      const response = await fetch(`${baseUrl}/api/admin/dashboard`, {
+        headers: { 'x-admin-key': 'nakuli5-admin-2026' },
+      });
+      const dashboard = await response.json();
+      assert.equal(response.status, 200);
+      assert.ok(dashboard.stats.uniqueVisitorsToday >= 1);
+      assert.ok(dashboard.stats.readingsToday >= 1);
+      assert.ok(dashboard.analytics.calculatorBreakdown.some((row) => row.calculator === 'calculator:test'));
+      assert.ok(dashboard.analytics.languageBreakdown.some((row) => row.locale === 'en-IN'));
+      assert.ok(dashboard.analytics.funnel.every((step) => step.visitors >= 1));
+    } finally {
+      if (oldNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = oldNodeEnv;
+      if (oldPublicAppUrl === undefined) delete process.env.PUBLIC_APP_URL;
+      else process.env.PUBLIC_APP_URL = oldPublicAppUrl;
+    }
+  });
+
   await t.test('GET /api/services returns 12 services', async () => {
     const res = await fetch(`${baseUrl}/api/services`);
     const data = await res.json();
@@ -211,6 +284,25 @@ test('API endpoints and booking workflow', async (t) => {
     assert.ok(data.enquiry.id);
     assert.equal(data.enquiry.status, 'NEW');
     assert.ok(data.notifications.adminEmail.recipient);
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-admin-key': 'nakuli5-admin-2026',
+    };
+    const updated = await fetch(`${baseUrl}/api/admin/enquiries/${data.enquiry.id}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'CONTACTED' }),
+    });
+    assert.equal(updated.status, 200);
+    assert.equal((await updated.json()).updated, true);
+
+    const deleted = await fetch(`${baseUrl}/api/admin/enquiries/${data.enquiry.id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(deleted.status, 200);
+    assert.equal((await deleted.json()).deleted, true);
   });
 
   await t.test('compatibility offer requests expire and allow one request per email and phone', async () => {
@@ -378,6 +470,36 @@ test('API endpoints and booking workflow', async (t) => {
     });
     assert.equal(cancelRes.status, 200);
     assert.equal((await cancelRes.json()).booking.appointment_status, 'CANCELLED');
+
+    const completionSlot = await findAvailableSlot();
+    assert.ok(completionSlot);
+    const completionBooking = await fetch(`${baseUrl}/api/bookings/manual`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Completed Customer',
+        email: 'completed@example.com',
+        phone: '+919845610896',
+        serviceId: 'personal-numerology-reading',
+        clientType: 'B2C',
+        slotDate: completionSlot.date,
+        slotTime: completionSlot.time,
+      }),
+    }).then((response) => response.json());
+    const paidResponse = await fetch(`${baseUrl}/api/admin/bookings/${completionBooking.booking.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ action: 'mark_paid' }),
+    });
+    assert.equal(paidResponse.status, 200);
+    const completedResponse = await fetch(`${baseUrl}/api/admin/bookings/${completionBooking.booking.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ action: 'mark_completed' }),
+    });
+    const completed = await completedResponse.json();
+    assert.equal(completedResponse.status, 200);
+    assert.equal(completed.booking.appointment_status, 'COMPLETED');
   });
 
   await t.test('manual course payment approval grants access only after review', async () => {

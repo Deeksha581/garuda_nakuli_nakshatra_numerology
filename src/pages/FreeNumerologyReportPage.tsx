@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { ArrowRight, Download, LockKeyhole, Sparkles, Share2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
+import { api } from '../api/client';
 import { YouTubeSubscriptionGate } from '../components/YouTubeSubscriptionGate';
 import {
   calculateDateNumbers,
@@ -62,6 +63,8 @@ export function FreeNumerologyReportPage() {
     }
     setError('');
     setResult(parts);
+    void api.logSiteEvent('reading_completed', 'calculator:life-path-ruling-number')
+      .catch((eventError: unknown) => console.error('Unable to record life-path analytics:', eventError));
   };
 
   const numbers = result ? calculateDateNumbers(birthDate) : null;

@@ -210,6 +210,8 @@ export function NumerologyCalculator({ initialType }: { initialType?: Calculator
       }
 
       setResult(output);
+      void api.logSiteEvent('reading_completed', `calculator:${type}`)
+        .catch((eventError: unknown) => console.error('Unable to record calculator analytics:', eventError));
       setReportStatus('');
       if (shareWithAdmin) {
         try {
