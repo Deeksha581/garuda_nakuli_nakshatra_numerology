@@ -23,7 +23,31 @@ async function getApp() {
   }
 }
 
+function restoreApiPathFromRewrite(req) {
+  const requestUrl = new URL(req.url || '/', 'http://vercel.local');
+  if (requestUrl.pathname !== '/api') return;
+
+  const rewrittenPath = req.query?._vercel_path ?? requestUrl.searchParams.get('_vercel_path');
+  if (rewrittenPath === undefined || rewrittenPath === null) return;
+
+  const routePath = (Array.isArray(rewrittenPath) ? rewrittenPath.join('/') : String(rewrittenPath))
+    .replace(/^\/+/, '');
+  const segments = routePath.split('/').filter(Boolean);
+  if (!segments.length || segments.some((segment) => segment === '.' || segment === '..')) {
+    return false;
+  }
+
+  requestUrl.searchParams.delete('_vercel_path');
+  req.url = `/api/${segments.join('/')}${requestUrl.search}`;
+  return true;
+}
+
 export default async function handler(req, res) {
+  const restored = restoreApiPathFromRewrite(req);
+  if (restored === false) {
+    return res.status(400).json({ error: 'Invalid API route.' });
+  }
+
   const path = String(req.url || '').split('?', 1)[0];
   if (req.method === 'POST' && path === '/api/heartbeat') {
     const sessionId = String(req.body?.sessionId || '');
