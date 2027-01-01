@@ -174,7 +174,7 @@ function FeaturedImageCarousel() {
     if (paused || (!manualPlay && (hovered || focused || reducedMotion))) return;
     const timer = window.setInterval(() => {
       setActiveIndex((index) => (index + 1) % featuredNumerology.length);
-    }, 4500);
+    }, 2000);
     return () => window.clearInterval(timer);
   }, [paused, manualPlay, hovered, focused, reducedMotion]);
 
