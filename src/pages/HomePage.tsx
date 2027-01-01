@@ -147,26 +147,36 @@ function getApiBaseUrl(): string {
 
 function FeaturedImageCarousel() {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const [paused, setPaused] = useState(reducedMotion);
+  const [manualPlay, setManualPlay] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setReducedMotion(preference.matches);
+    const update = () => {
+      setReducedMotion(preference.matches);
+      if (preference.matches) {
+        setPaused(true);
+        setManualPlay(false);
+      }
+    };
     update();
     preference.addEventListener('change', update);
     return () => preference.removeEventListener('change', update);
   }, []);
 
   useEffect(() => {
-    if (paused || hovered || focused || reducedMotion) return;
+    if (paused || (!manualPlay && (hovered || focused || reducedMotion))) return;
     const timer = window.setInterval(() => {
       setActiveIndex((index) => (index + 1) % featuredNumerology.length);
     }, 5500);
     return () => window.clearInterval(timer);
-  }, [paused, hovered, focused, reducedMotion]);
+  }, [paused, manualPlay, hovered, focused, reducedMotion]);
 
   const activeFeature = featuredNumerology[activeIndex];
 
@@ -245,8 +255,16 @@ function FeaturedImageCarousel() {
         </div>
         <button
           type="button"
-          onClick={() => setPaused((value) => !value)}
-          aria-label={paused ? 'Resume automatic scrolling' : 'Pause automatic scrolling'}
+          onClick={() => {
+            if (paused) {
+              setPaused(false);
+              setManualPlay(true);
+            } else {
+              setPaused(true);
+              setManualPlay(false);
+            }
+          }}
+          aria-label={paused ? 'Play automatic scrolling' : 'Pause automatic scrolling'}
           className="rounded-full border border-[#E6C76B]/40 px-3 py-1 text-xs font-semibold text-[#E6C76B] hover:bg-white/5"
         >
           {paused ? 'Play' : 'Pause'}
