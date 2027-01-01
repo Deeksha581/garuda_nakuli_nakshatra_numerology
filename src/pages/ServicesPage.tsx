@@ -1,26 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Clock, Filter, Sparkles } from 'lucide-react';
-import { api } from '../api/client';
-import type { ServiceItem } from '../types';
+import { SERVICES } from '../../server/data/catalog.js';
 import { useLanguage } from '../i18n/LanguageContext';
 
 const FILTERS = ['ALL', 'B2C', 'B2B', 'COMPASSION'] as const;
 
 export function ServicesPage() {
   const { t } = useLanguage();
-  const [services, setServices] = useState<ServiceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('ALL');
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api
-      .getServices()
-      .then((d) => setServices(d.services))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const visible = services.filter((s) => {
+  const visible = SERVICES.filter((s) => {
     if (filter === 'ALL') return true;
     return s.category.toUpperCase().includes(filter);
   });
@@ -97,10 +87,7 @@ export function ServicesPage() {
         </div>
       </section>
 
-      {loading ? (
-        <div className="py-20 text-center text-sm text-slate-400">{t('Loading services...')}</div>
-      ) : (
-        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {visible.map((service) => {
             const isMarriageService = /marriage|compatibility/i.test(service.title);
             return (
@@ -188,8 +175,7 @@ export function ServicesPage() {
               </div>
             );
           })}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -1,24 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Search, Sparkles } from 'lucide-react';
-import { api } from '../api/client';
-import type { LifePathItem } from '../types';
+import { LIFE_PATHS } from '../../server/data/catalog.js';
 import { useLanguage } from '../i18n/LanguageContext';
 
 export function BlogPage() {
   const { t } = useLanguage();
-  const [lifePaths, setLifePaths] = useState<LifePathItem[]>([]);
   const [query, setQuery] = useState('');
   const [selectedNumber, setSelectedNumber] = useState<number | 'ALL'>('ALL');
 
-  useEffect(() => {
-    api
-      .getLifePaths()
-      .then((d) => setLifePaths(d.lifePaths))
-      .catch(() => {});
-  }, []);
-
-  const filtered = lifePaths.filter((lp) => {
+  const filtered = LIFE_PATHS.filter((lp) => {
     const matchesNumber = selectedNumber === 'ALL' || lp.number === selectedNumber;
     const q = query.trim().toLowerCase();
     const matchesText =
@@ -151,7 +142,7 @@ export function BlogPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/80">
-            {lifePaths.map((lp) => (
+            {LIFE_PATHS.map((lp) => (
               <tr key={lp.number} className="hover:bg-slate-900/50 transition">
                 <td className="px-5 py-3.5 font-bold text-[#E6C76B]">Number {lp.number}</td>
                 <td className="px-5 py-3.5 font-semibold text-white">                {t(lp.archetype)}</td>
