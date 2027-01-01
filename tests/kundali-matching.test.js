@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vercelKundaliMatchHandler from '../api/kundali/match.js';
 import { createApp } from '../server/app.js';
 import { parseLocalBirthDateTime } from '../shared/kundali-matching.js';
 
@@ -112,4 +113,36 @@ test('Kundali matching API returns a validation error for an invalid offset', as
 
   assert.equal(response.status, 400);
   assert.match(error.error, /UTC offset/i);
+});
+
+test('Vercel Kundali function returns a match result for valid birth details', () => {
+  let statusCode;
+  let result;
+  const response = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(body) {
+      result = body;
+      return this;
+    },
+    setHeader() {},
+  };
+
+  vercelKundaliMatchHandler(
+    {
+      method: 'POST',
+      body: {
+        groom: { date: '1994-06-12', time: '06:30', utcOffset: '+05:30' },
+        bride: { date: '1996-08-25', time: '11:15', utcOffset: '+05:30' },
+      },
+    },
+    response,
+  );
+
+  assert.equal(statusCode, 200);
+  assert.equal(result.ayanamsa, 'Lahiri');
+  assert.equal(result.maxScore, 36);
+  assert.equal(result.kootas.length, 8);
 });
