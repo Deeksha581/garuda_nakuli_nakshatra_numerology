@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "description": "Garuda Nakuli & Nakshatra Numerology - Full-Stack Numerology & Consultancy Platform (nakshatranumerology.in)",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c cyan,gold \"node --use-system-ca --watch server/index.js\" \"vite\"",

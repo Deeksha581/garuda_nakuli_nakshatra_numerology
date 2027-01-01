@@ -1,8 +1,27 @@
-import { createApp } from '../server/app.js';
-import { getDb } from '../server/db.js';
 import { recordActiveVisitor } from '../server/lib/active-visitors.js';
 
-let app;
+let appPromise;
+
+async function getApp() {
+  if (!appPromise) {
+    appPromise = (async () => {
+      const [{ createApp }, { getDb }] = await Promise.all([
+        import('../server/app.js'),
+        import('../server/db.js'),
+      ]);
+      const database = getDb();
+      if (database.ready) await database.ready;
+      return createApp();
+    })();
+  }
+
+  try {
+    return await appPromise;
+  } catch (error) {
+    appPromise = null;
+    throw error;
+  }
+}
 
 export default async function handler(req, res) {
   const path = String(req.url || '').split('?', 1)[0];
@@ -26,8 +45,11 @@ export default async function handler(req, res) {
     });
   }
 
-  const database = getDb();
-  if (database.ready) await database.ready;
-  if (!app) app = createApp();
-  return app(req, res);
+  try {
+    const app = await getApp();
+    return app(req, res);
+  } catch (error) {
+    console.error('Unable to initialize the Vercel API application:', error);
+    return res.status(503).json({ error: 'The API service could not be initialized. Check the Vercel function logs.' });
+  }
 }
