@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Search, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import type { LifePathItem } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export function BlogPage() {
+  const { t } = useLanguage();
   const [lifePaths, setLifePaths] = useState<LifePathItem[]>([]);
   const [query, setQuery] = useState('');
   const [selectedNumber, setSelectedNumber] = useState<number | 'ALL'>('ALL');
@@ -33,14 +35,13 @@ export function BlogPage() {
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
             <BookOpen className="h-4 w-4" />
-            <span>Educational Blog &amp; Content Hub</span>
+            <span>{t('Numerology Learning Library')}</span>
           </div>
           <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-            Numerology Significance: Life Path Numbers 1 – 9
+            {t('Life Path Numbers 1–9: Traditional Themes')}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Explore the core archetypes, planetary elements, strengths, and growth paths for Life
-            Path numbers 1 through 9 with sacred diagrams and sound correlations.
+            {t('Browse the number summaries and traditional interpretations currently available for Life Path numbers 1 through 9. Use the filters to find a number or search by a listed theme; interpretations can vary between numerology systems.')}
           </p>
         </div>
 
@@ -55,6 +56,59 @@ export function BlogPage() {
           />
         </div>
       </div>
+
+      <article className="mt-8 rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-6 sm:p-8">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
+          <Sparkles className="h-4 w-4" />
+          Repeating-number quick read
+        </div>
+        <h2 className="mt-3 font-display text-2xl font-bold text-white">
+          1111 Meaning: A Quick Angel Number Check
+        </h2>
+        <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-300">
+          If you searched for 1111 meaning or what does 11:11 angel number mean, this calculator treats four repeating 1s as a
+          symbolic prompt and shows the traditional theme associated with digit 1. It is a
+          reflection—not a prediction or a promise about what happens next.
+        </p>
+        <Link
+          to="/calculators?type=angel#working-calculator"
+          className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#E6C76B] hover:text-white"
+        >
+          Try the Angel Number &amp; 1111 Meaning check <ArrowRight className="h-4 w-4" />
+        </Link>
+      </article>
+
+      <section className="mt-8" aria-labelledby="repeating-number-meanings">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#E6C76B]">
+          Repeating number meanings
+        </p>
+        <h2 id="repeating-number-meanings" className="mt-2 font-display text-2xl font-bold text-white">
+          1111, 222, 444 and 777 Angel Number Meaning
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-300">
+          Search for “what does 1111 mean,” “222 meaning angel numbers,” “444 angel number
+          meaning” or “4444 angel number meaning”? The repeated-number calculator shows a
+          traditional theme for a repeated digit. These meanings are spiritual beliefs for
+          reflection, not predictions or guarantees.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['1111 meaning', 'What does 1111 mean? Check the traditional theme for repeated 1s.'],
+            ['222 angel number meaning', 'Explore a traditional reflection for repeated 2s.'],
+            ['444 angel number meaning', 'Explore a traditional reflection for repeated 4s.'],
+            ['777 angel number meaning', 'Explore a traditional reflection for repeated 7s.'],
+          ].map(([title, detail]) => (
+            <Link
+              key={title}
+              to="/calculators?type=angel#working-calculator"
+              className="rounded-2xl border border-slate-700 bg-[#111B2D] p-4 transition hover:border-[#E6C76B]/60"
+            >
+              <h3 className="font-semibold text-white">{title}</h3>
+              <p className="mt-2 text-xs leading-5 text-slate-400">{detail}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       {/* Number Selector Pills */}
       <div className="mt-8 flex flex-wrap gap-2">
@@ -100,8 +154,8 @@ export function BlogPage() {
             {lifePaths.map((lp) => (
               <tr key={lp.number} className="hover:bg-slate-900/50 transition">
                 <td className="px-5 py-3.5 font-bold text-[#E6C76B]">Number {lp.number}</td>
-                <td className="px-5 py-3.5 font-semibold text-white">{lp.archetype}</td>
-                <td className="px-5 py-3.5 text-slate-300">{lp.characteristics}</td>
+                <td className="px-5 py-3.5 font-semibold text-white">                {t(lp.archetype)}</td>
+                <td className="px-5 py-3.5 text-slate-300">                {t(lp.characteristics)}</td>
                 <td className="px-5 py-3.5 text-xs font-medium text-slate-400">{lp.element}</td>
               </tr>
             ))}
@@ -137,7 +191,7 @@ export function BlogPage() {
               </div>
 
               <h2 className="font-display mt-4 text-2xl font-bold text-white group-hover:text-[#F3E5AB]">
-                Number {lp.number}: {lp.archetype}
+                Number {lp.number} in Numerology: {lp.archetype}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-300">{lp.characteristics}</p>
 

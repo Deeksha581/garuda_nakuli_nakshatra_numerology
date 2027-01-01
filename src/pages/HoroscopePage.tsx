@@ -1,5 +1,6 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
+import { api } from '../api/client';
 import {
   Sparkles,
   CalendarDays,
@@ -14,6 +15,11 @@ import {
   Phone,
   Compass
 } from 'lucide-react';
+import {
+  calculateDateNumbers,
+  calculatePersonalYear,
+  reduceToSingleDigit,
+} from '../../shared/numerology.js';
 
 type Period = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
 
@@ -347,35 +353,21 @@ const forecasts: Record<number, Record<Period, Forecast>> = {
   },
 };
 
-function reduceNumber(value: number): number {
-  let number = Math.abs(value);
-  while (number > 9) {
-    number = String(number)
-      .split('')
-      .reduce((sum, digit) => sum + Number(digit), 0);
-  }
-  return number;
-}
-
-function digitSum(value: string): number {
-  return value.replace(/\D/g, '').split('')
-    .reduce((sum, digit) => sum + Number(digit), 0);
-}
-
 function calculateNumbers(dob: string) {
-  const [year, month, day] = dob.split('-').map(Number);
-
-  const lifePath = reduceNumber(digitSum(dob));
-  const birthNumber = reduceNumber(day);
-  const personalYear = reduceNumber(
-    day + month + digitSum(String(new Date().getFullYear())),
+  const numbers = calculateDateNumbers(dob);
+  const lifePath = numbers.lifePath;
+  const birthNumber = numbers.mulank;
+  const personalYear = calculatePersonalYear(
+    numbers.day,
+    numbers.month,
+    new Date().getFullYear(),
   );
 
   const now = new Date();
-  const personalMonth = reduceNumber(
+  const personalMonth = reduceToSingleDigit(
     personalYear + now.getMonth() + 1,
   );
-  const personalDay = reduceNumber(
+  const personalDay = reduceToSingleDigit(
     personalMonth + now.getDate(),
   );
 
@@ -385,7 +377,7 @@ function calculateNumbers(dob: string) {
     personalYear,
     personalMonth,
     personalDay,
-    year,
+    masterNumber: numbers.masterNumber,
   };
 }
 
@@ -428,6 +420,8 @@ export function HoroscopePage() {
   const [selectedNumber, setSelectedNumber] = useState(1);
   const [name, setName] = useState('');
   const [dob, setDob] = useState('');
+  const [shareWithAdmin, setShareWithAdmin] = useState(false);
+  const [reportStatus, setReportStatus] = useState('');
   const [personalResult, setPersonalResult] = useState<ReturnType<typeof calculateNumbers> | null>(null);
   const [error, setError] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -445,7 +439,7 @@ export function HoroscopePage() {
 
   const allNumbers = useMemo(() => Array.from({ length: 9 }, (_, i) => i + 1), []);
 
-  function submitBirthDetails(event: FormEvent<HTMLFormElement>) {
+  async function submitBirthDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setPersonalResult(null);
@@ -473,6 +467,18 @@ export function HoroscopePage() {
     const result = calculateNumbers(dob);
     setPersonalResult(result);
     setSelectedNumber(result.lifePath);
+    setReportStatus('');
+    if (shareWithAdmin) {
+      try {
+        await api.saveUserReport({
+          reportType: 'horoscope', fullName: name.trim(), dateOfBirth: dob,
+          report: { type: 'numerology horoscope', values: result }, shareWithAdmin: true,
+        });
+        setReportStatus('Your report was shared with the admin team.');
+      } catch {
+        setReportStatus('The horoscope is ready, but report sharing failed. Please retry.');
+      }
+    }
   }
 
   const cardClass =
@@ -489,7 +495,7 @@ export function HoroscopePage() {
         <div className="mx-auto max-w-4xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#C59B27]/40 bg-[#111B2D] px-4 py-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
             <Sparkles size={15} />
-            Nagika, Nakuli Numerology
+            Garuda Nakuli Numerology
           </span>
 
           <h1 className="mt-5 text-3xl font-bold text-[#F3E5AB] sm:text-5xl">
@@ -497,8 +503,8 @@ export function HoroscopePage() {
           </h1>
 
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#B9C2D0] sm:text-base">
-            Discover daily, weekly, monthly and yearly numerology
-            insights based on your Life Path Number and Birth Number.
+            Browse daily, weekly, monthly and yearly number themes. This page presents general
+            numerology interpretations, not a Vedic astrology horoscope.
           </p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-[#E6C76B]">
@@ -711,6 +717,11 @@ export function HoroscopePage() {
                   </p>
                 )}
 
+                <label className="flex items-start gap-2 text-xs leading-5 text-[#B9C2D0]">
+                  <input type="checkbox" checked={shareWithAdmin} onChange={(event) => setShareWithAdmin(event.target.checked)} className="mt-1" />
+                  Optionally share your name, birth date, and generated numerology horoscope with the admin team.
+                </label>
+
                 <button
                   type="submit"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-4 text-sm font-extrabold text-[#080D18] transition hover:-translate-y-0.5"
@@ -722,6 +733,7 @@ export function HoroscopePage() {
 
               {personalResult && (
                 <div className="mt-7 rounded-2xl border border-[#C59B27]/40 bg-[#080D18] p-5">
+                  {reportStatus && <p className="mb-3 text-center text-xs text-[#E6C76B]">{reportStatus}</p>}
                   <div className="text-center">
                     <span className="text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
                       Your Personal Results
@@ -758,13 +770,18 @@ export function HoroscopePage() {
                       Your Life Path Interpretation
                     </h4>
                     <p className="mt-2 text-sm leading-6 text-[#B9C2D0]">
-                      {numberMeanings[personalResult.lifePath]}
+                      {numberMeanings[reduceToSingleDigit(personalResult.lifePath)]}
                     </p>
+                    {personalResult.masterNumber && (
+                      <p className="mt-2 text-xs text-[#E6C76B]">
+                        Master Number {personalResult.masterNumber} is preserved; this traditional interpretation uses its reduced root number.
+                      </p>
+                    )}
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => setSelectedNumber(personalResult.lifePath)}
+                    onClick={() => setSelectedNumber(reduceToSingleDigit(personalResult.lifePath))}
                     className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#C59B27]/50 px-4 py-3 text-sm font-bold text-[#E6C76B] hover:bg-[#17243A]"
                   >
                     View My Number Forecast
@@ -780,13 +797,13 @@ export function HoroscopePage() {
             <div className="rounded-2xl border border-[#C59B27]/40 bg-gradient-to-br from-[#17243A] to-[#111B2D] p-5">
               <Moon size={25} className="text-[#E6C76B]" />
               <h2 className="mt-3 font-bold text-[#F3E5AB]">
-                Explore Free Kundali
+                Birth Numerology Report
               </h2>
               <p className="mt-2 text-xs leading-6 text-[#B9C2D0]">
-                Explore your birth details and basic numerology report.
+                Generate a basic numerology report. This tool does not calculate a Vedic Kundali.
               </p>
-              <a href="/free-kundali" className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-[#E6C76B]">
-                Open Free Kundali <ChevronRight size={14} />
+              <a href="/free-numerology-report" className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-[#E6C76B]">
+                Open Birth Report <ChevronRight size={14} />
               </a>
             </div>
 
@@ -901,8 +918,8 @@ export function HoroscopePage() {
             Want a Personal Numerology Consultation?
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-[#B9C2D0]">
-            Explore personalised discussions about your Life Path Number,
-            Birth Number, career, relationships and business.
+            Ask about numerology topics such as your Life Path Number, Birth Number, career,
+            relationships or business. Consultations use traditional interpretations for reflection.
           </p>
           <a href="/contact" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-6 py-3 text-sm font-bold text-[#080D18]">
             <Phone size={16} />
@@ -914,13 +931,13 @@ export function HoroscopePage() {
       {/* FOOTER */}
       <footer className="border-t border-[#C59B27]/30 bg-[#080D18] px-4 py-7 text-center">
         <p className="text-lg font-bold text-[#F3E5AB]">
-          Nagika, Nakuli Numerology
+          Garuda Nakuli Numerology
         </p>
         <p className="mt-2 text-xs text-[#B9C2D0]">
           Traditional numerology insights for personal reflection.
         </p>
         <p className="mt-3 text-[11px] text-slate-500">
-          © {new Date().getFullYear()} Nagika, Nakuli Numerology. All rights reserved.
+          Explore numerology themes, compare numbers with the free marriage compatibility tool, or enquire about separate Kundali matching and horoscope consultation packages in Bengaluru.
         </p>
       </footer>
     </main>

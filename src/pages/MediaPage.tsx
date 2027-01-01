@@ -1,18 +1,26 @@
 import { useEffect, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Film,
   Image as ImageIcon,
+  Lock,
   Play,
   Plus,
+  ShieldCheck,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { PaymentQr } from '../components/PaymentQr';
 import type { GalleryMediaItem, VideoMediaItem } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 type MediaCategory = 'All' | 'Events' | 'Consultations' | 'Testimonials';
+
+const MEMBERSHIP_PRICE_INR = 20;
 
 function toEmbedUrl(rawUrl: string): { url: string; sourceType: 'youtube' | 'vimeo' | 'mp4' } {
   const trimmed = rawUrl.trim();
@@ -77,13 +85,24 @@ function generateVideoThumbnail(file: File): Promise<string> {
 }
 
 export function MediaPage() {
+  const { t } = useLanguage();
   const [videos, setVideos] = useState<VideoMediaItem[]>([]);
   const [gallery, setGallery] = useState<GalleryMediaItem[]>([]);
   const [filter, setFilter] = useState<MediaCategory>('All');
   const [activeVideo, setActiveVideo] = useState<VideoMediaItem | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // Add video form (YouTube/Vimeo or Native MP4 Upload)
+  const [hasMemberPass, setHasMemberPass] = useState(false);
+  const [showMembershipModal, setShowMembershipModal] = useState(false);
+  const [memberEmail, setMemberEmail] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [memberAccessCode, setMemberAccessCode] = useState('');
+  const [memberError, setMemberError] = useState('');
+  const [membershipRequestSent, setMembershipRequestSent] = useState(false);
+  const [verifyingMemberCode, setVerifyingMemberCode] = useState(false);
+  const [submittingMembershipRequest, setSubmittingMembershipRequest] = useState(false);
+
+  // Add video form
   const [newTitle, setNewTitle] = useState('');
   const [newLink, setNewLink] = useState('');
   const [newCat, setNewCat] = useState<'Events' | 'Consultations' | 'Testimonials'>('Consultations');
@@ -92,16 +111,77 @@ export function MediaPage() {
     api
       .getMedia()
       .then((d) => {
-        setVideos(d.videos);
-        setGallery(d.gallery);
+        setVideos(d.videos || []);
+        setGallery(d.gallery || []);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    let savedToken: string | null;
+    try {
+      savedToken = localStorage.getItem('nakuli_yt_member_pass');
+    } catch {
+      setMemberError('Browser storage is unavailable, so membership access cannot be saved.');
+      return;
+    }
+    if (!savedToken) return;
+    api.verifyMediaMemberPass(savedToken)
+      .then(({ valid }) => {
+        if (valid) setHasMemberPass(true);
+        else localStorage.removeItem('nakuli_yt_member_pass');
+      })
+      .catch((error) => setMemberError(error instanceof Error ? error.message : 'Could not verify membership access.'));
   }, []);
 
   const filteredGallery = gallery.filter((g) => filter === 'All' || g.category === filter);
   const filteredVideos = videos.filter((v) => filter === 'All' || v.category === filter);
 
-  const handleAddExternalVideo = (e: React.FormEvent) => {
+  const handleVideoClick = (vid: VideoMediaItem) => {
+    if (vid.sourceType === 'youtube' && !hasMemberPass) {
+      setMemberError('');
+      setMembershipRequestSent(false);
+      setShowMembershipModal(true);
+      return;
+    }
+    setActiveVideo(vid);
+  };
+
+  const handleSubmitMembershipRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    setMemberError('');
+    setSubmittingMembershipRequest(true);
+    try {
+      await api.requestMediaMembership({
+        email: memberEmail.trim(),
+        paymentReference: paymentReference.trim(),
+      });
+      setMembershipRequestSent(true);
+    } catch (err) {
+      setMemberError(err instanceof Error ? err.message : 'Could not submit membership payment for review.');
+    } finally {
+      setSubmittingMembershipRequest(false);
+    }
+  };
+
+  const handleVerifyMemberCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setMemberError('');
+    setVerifyingMemberCode(true);
+    try {
+      const result = await api.verifyMediaMemberPass(memberAccessCode.trim());
+      if (!result.valid) throw new Error('That membership access code is invalid or not yet approved.');
+      localStorage.setItem('nakuli_yt_member_pass', memberAccessCode.trim());
+      setHasMemberPass(true);
+      setShowMembershipModal(false);
+    } catch (err) {
+      setMemberError(err instanceof Error ? err.message : 'Could not verify the membership access code.');
+    } finally {
+      setVerifyingMemberCode(false);
+    }
+  };
+
+  const handleAddExternalVideo = (e: FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newLink.trim()) return;
     const parsed = toEmbedUrl(newLink);
@@ -120,7 +200,7 @@ export function MediaPage() {
     setNewLink('');
   };
 
-  const handleMp4Upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMp4Upload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -133,7 +213,9 @@ export function MediaPage() {
       sourceType: 'mp4',
       videoUrl: objectUrl,
       thumbnailUrl: thumb,
-      description: `Native MP4 upload (${(file.size / (1024 * 1024)).toFixed(2)} MB) with auto-generated thumbnail.`,
+      description: `Native MP4 upload (${(file.size / (1024 * 1024)).toFixed(
+        2
+      )} MB) with auto-generated thumbnail.`,
     };
     setVideos((prev) => [created, ...prev]);
     setActiveVideo(created);
@@ -145,18 +227,39 @@ export function MediaPage() {
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
-            Media &amp; Interactive Showcase
+            {t('Videos & Gallery')}
           </span>
           <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-            Video Streaming &amp; Visual Gallery
+            {t('Numerology Videos and Images')}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Watch webinars and client testimonials via embedded YouTube/Vimeo streams or test
-            native MP4 uploads with automatic thumbnail generation.
+            {t('YouTube videos require a')} <strong>₹{MEMBERSHIP_PRICE_INR} {t('Membership')}</strong>. Scan the UPI QR and request manual activation after payment.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!hasMemberPass) {
+                setMemberError('');
+                setShowMembershipModal(true);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+              hasMemberPass
+                ? 'bg-emerald-500 text-slate-950'
+                : 'border border-[#E6C76B] bg-[#E6C76B]/15 text-[#E6C76B] hover:bg-[#E6C76B]/25'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>
+              {hasMemberPass
+                ? 'YouTube Member Active'
+                : `₹${MEMBERSHIP_PRICE_INR} Membership for YouTube`}
+            </span>
+          </button>
+
           {(['All', 'Events', 'Consultations', 'Testimonials'] as MediaCategory[]).map((cat) => (
             <button
               key={cat}
@@ -176,13 +279,12 @@ export function MediaPage() {
 
       {/* Video Streaming Section */}
       <section className="mt-12">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#8F6B12]">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
           <Film className="h-4 w-4" />
           <span>Video Streaming &amp; Embedded Player</span>
         </div>
 
-        {/* Interactive Uploader / Embed Adder */}
-        <div className="mt-4 grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 lg:grid-cols-12">
+        <div className="mt-4 grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 lg:grid-cols-12">
           <form onSubmit={handleAddExternalVideo} className="grid gap-3 sm:grid-cols-4 lg:col-span-8">
             <input
               type="text"
@@ -235,46 +337,66 @@ export function MediaPage() {
         </div>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {filteredVideos.map((vid) => (
-            <div
-              key={vid.id}
-              className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs transition hover:border-[#C59B27]"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveVideo(vid)}
-                className="relative block aspect-video w-full overflow-hidden bg-slate-950 text-left"
+          {filteredVideos.length === 0 && <p className="col-span-full rounded-2xl border border-dashed border-slate-600 p-6 text-sm text-slate-400">No videos have been published yet. Original videos added from the Admin Console will appear here.</p>}
+          {filteredVideos.map((vid) => {
+            const lockedYouTube = vid.sourceType === 'youtube' && !hasMemberPass;
+            return (
+              <div
+                key={vid.id}
+                className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-xs transition hover:border-[#C59B27]"
               >
-                <img
-                  src={vid.thumbnailUrl}
-                  alt={vid.title}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/35 transition group-hover:bg-slate-950/50">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#C59B27] text-slate-950 shadow-xl">
-                    <Play className="ml-0.5 h-6 w-6 fill-current" />
+                <button
+                  type="button"
+                  onClick={() => handleVideoClick(vid)}
+                  className="relative block aspect-video w-full overflow-hidden bg-slate-950 text-left"
+                >
+                  <img
+                    src={vid.thumbnailUrl}
+                    alt={vid.title}
+                    loading="lazy"
+                    className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${
+                      lockedYouTube ? 'blur-xs opacity-60' : ''
+                    }`}
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center bg-slate-950/35 transition group-hover:bg-slate-950/50">
+                    {lockedYouTube ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6C76B] px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
+                        <Lock className="h-4 w-4" />
+                        <span>₹{MEMBERSHIP_PRICE_INR} Membership</span>
+                      </span>
+                    ) : (
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#C59B27] text-slate-950 shadow-xl">
+                        <Play className="ml-0.5 h-6 w-6 fill-current" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="absolute bottom-3 right-3 rounded-md bg-slate-950/80 px-2 py-0.5 text-[11px] font-semibold text-white">
+                    {vid.duration}
                   </span>
+                </button>
+                <div className="p-5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F6B12]">
+                    {vid.category} • {vid.sourceType.toUpperCase()}
+                    {vid.sourceType === 'youtube' ? ` • ₹${MEMBERSHIP_PRICE_INR} MEMBER` : ''}
+                  </span>
+                  <h2 className="font-display mt-1 text-xl font-bold text-slate-950">
+                    {vid.title}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    {lockedYouTube
+                      ? `Unlock with ₹${MEMBERSHIP_PRICE_INR} membership to stream YouTube videos.`
+                      : vid.description}
+                  </p>
                 </div>
-                <span className="absolute bottom-3 right-3 rounded-md bg-slate-950/80 px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {vid.duration}
-                </span>
-              </button>
-              <div className="p-5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F6B12]">
-                  {vid.category} • {vid.sourceType.toUpperCase()}
-                </span>
-                <h2 className="font-display mt-1 text-xl font-bold text-slate-950">{vid.title}</h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{vid.description}</p>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
       {/* Photo Gallery Section */}
       <section className="mt-16">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#8F6B12]">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
           <ImageIcon className="h-4 w-4" />
           <span>Gallery &amp; Visual Showcase</span>
         </div>
@@ -285,7 +407,7 @@ export function MediaPage() {
               key={item.id}
               type="button"
               onClick={() => setLightboxIndex(idx)}
-              className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-xs transition hover:border-[#C59B27] hover:shadow-md"
+              className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-left text-slate-900 shadow-xs transition hover:border-[#C59B27] hover:shadow-md"
             >
               <div className="aspect-[16/10] overflow-hidden bg-slate-900">
                 <img
@@ -308,6 +430,100 @@ export function MediaPage() {
           ))}
         </div>
       </section>
+
+      {/* Manual YouTube membership payment */}
+      {showMembershipModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#C59B27]/50 bg-white p-6 text-slate-900 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-[#8F6B12]" />
+                <h3 className="font-display text-xl font-bold text-slate-950">
+                  YouTube Membership — ₹{MEMBERSHIP_PRICE_INR}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMembershipModal(false)}
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">
+              Scan the UPI QR and pay <strong>₹{MEMBERSHIP_PRICE_INR}</strong>. Membership is not activated automatically; Admin will verify the payment and email you an access code.
+            </p>
+
+            {!membershipRequestSent && <form onSubmit={handleSubmitMembershipRequest} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700">Email</label>
+                <input
+                  required
+                  type="email"
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+
+              <PaymentQr amountInr={MEMBERSHIP_PRICE_INR} reference={memberEmail ? `YOUTUBE-${memberEmail}` : undefined} />
+
+              <div>
+                <label className="block font-semibold text-slate-700">UPI transaction reference</label>
+                <input
+                  required
+                  minLength={4}
+                  maxLength={120}
+                  value={paymentReference}
+                  onChange={(e) => setPaymentReference(e.target.value)}
+                  placeholder="Enter the UPI transaction reference"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+
+              {memberError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-[11px] font-semibold text-rose-700">
+                  {memberError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submittingMembershipRequest}
+                className="w-full rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] py-3 text-xs font-extrabold uppercase tracking-wider text-slate-950 hover:brightness-110 disabled:opacity-60"
+              >
+                {submittingMembershipRequest ? 'Submitting…' : 'Submit payment for review'}
+              </button>
+            </form>}
+            {membershipRequestSent && (
+              <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                Your payment reference was sent for Admin review. YouTube access remains locked until payment is confirmed; an access code will be emailed to you.
+              </p>
+            )}
+            <form onSubmit={handleVerifyMemberCode} className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-xs">
+              <label className="block font-semibold text-slate-700">Already received an access code?</label>
+              <div className="flex gap-2">
+                <input
+                  value={memberAccessCode}
+                  onChange={(e) => setMemberAccessCode(e.target.value)}
+                  placeholder="Paste access code"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2"
+                />
+                <button type="submit" disabled={verifyingMemberCode || !memberAccessCode.trim()} className="rounded-xl bg-[#0F172A] px-3 py-2 font-bold text-white disabled:opacity-50">
+                  {verifyingMemberCode ? 'Checking…' : 'Unlock'}
+                </button>
+              </div>
+            </form>
+            {memberError && <p role="alert" className="mt-3 text-xs font-semibold text-rose-700">{memberError}</p>}
+          </div>
+        </div>
+      )}
 
       {/* Video Lightbox Modal */}
       {activeVideo && (

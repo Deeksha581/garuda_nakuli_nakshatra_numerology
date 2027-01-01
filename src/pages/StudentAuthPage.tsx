@@ -1,5 +1,6 @@
 
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   Mail,
@@ -15,8 +16,43 @@ import {
 } from 'lucide-react';
 
 type AuthMode = 'login' | 'register';
+const studentCourseOptions = [
+  'Numerology Basics',
+  'Advanced Numerology',
+  'Chaldean Numerology',
+  'Vedic Numerology',
+  'Lo Shu Grid',
+];
+
+async function readStudentApiResponse<T>(response: Response): Promise<T> {
+  const body = await response.text();
+  let data: { error?: string } | null = null;
+
+  if (body.trim()) {
+    try {
+      data = JSON.parse(body) as { error?: string };
+    } catch {
+      // A stopped Vite proxy or crashed API can return an empty/non-JSON body.
+      // Report the server problem clearly instead of exposing a JSON parse error.
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error ||
+        `The student service returned an error (HTTP ${response.status}). Make sure the API server is running.`
+    );
+  }
+
+  if (!data || typeof data !== 'object') {
+    throw new Error('The student service returned an invalid response. Restart the app with npm run dev and try again.');
+  }
+
+  return data as T;
+}
 
 export function StudentAuthPage() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<AuthMode>('register');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -30,9 +66,9 @@ export function StudentAuthPage() {
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const inputClass =
-    'w-full rounded-xl border border-[#806522]/50 bg-[#080D18] py-3 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-[#E6C76B] focus:ring-1 focus:ring-[#E6C76B]/30';
+    'w-full rounded-xl border border-[#806522]/70 bg-[#080D18] py-3 pl-11 pr-4 text-base text-white placeholder:text-slate-400 outline-none transition focus:border-[#E6C76B] focus:ring-2 focus:ring-[#E6C76B]/30';
 
   function changeMode(newMode: AuthMode) {
     setMode(newMode);
@@ -45,7 +81,6 @@ export function StudentAuthPage() {
     event.preventDefault();
     setError('');
     setMessage('');
-
     if (!email.trim() || !password) {
       setError('Please enter your email and password.');
       return;
@@ -78,26 +113,34 @@ export function StudentAuthPage() {
       }
     }
 
+    setIsSubmitting(true);
     try {
+      if (mode === 'register') {
+        const registrationResponse = await fetch('/api/students/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            email: email.trim().toLowerCase(),
+            phone,
+            course,
+            password,
+          }),
+        });
+        const result = await readStudentApiResponse<{
+          error?: string;
+          token: string;
+          student: { id: number; full_name: string; email: string; phone: string; course_interest: string; role: string };
+        }>(registrationResponse);
+        localStorage.setItem('studentToken', result.token);
+        localStorage.setItem('studentData', JSON.stringify(result.student));
+        navigate('/student-dashboard');
+        return;
+      }
       const endpoint =
-        mode === 'register'
-          ? 'http://localhost:3001/api/students/register'
-          : 'http://localhost:3001/api/students/login';
+        '/api/students/login';
 
-      const requestBody =
-        mode === 'register'
-          ? {
-              fullName: fullName.trim(),
-              email: email.trim().toLowerCase(),
-              phone,
-              course,
-              password,
-              confirmPassword,
-            }
-          : {
-              email: email.trim().toLowerCase(),
-              password,
-            };
+      const requestBody = { email: email.trim().toLowerCase(), password };
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -107,22 +150,10 @@ export function StudentAuthPage() {
         body: JSON.stringify(requestBody),
       });
 
-      const data = await response.json();
+      const data = await readStudentApiResponse<{ error?: string; token: string; student: unknown }>(response);
 
       if (!response.ok) {
         throw new Error(data.error || 'Request failed. Please try again.');
-      }
-
-      if (mode === 'register') {
-        setMessage(
-          data.message ||
-            'Registration successful. Please check your email.'
-        );
-
-        setPassword('');
-        setConfirmPassword('');
-        setMode('login');
-        return;
       }
 
       localStorage.setItem('studentToken', data.token);
@@ -130,15 +161,16 @@ export function StudentAuthPage() {
         'studentData',
         JSON.stringify(data.student)
       );
-
-      setMessage('Login successful! Your account is connected.');
+      navigate('/student-dashboard');
 
     } catch (error) {
-      setError(
-        error instanceof Error
+      setError(error instanceof TypeError
+        ? 'Unable to connect to the student service. Restart the app with npm run dev and confirm the API server starts.'
+        : error instanceof Error
           ? error.message
-          : 'Unable to connect to the server.'
-      );
+          : 'Unable to connect to the student service.');
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -203,7 +235,7 @@ export function StudentAuthPage() {
           </div>
 
           <p className="relative z-10 mt-12 text-xs text-slate-500">
-            © {new Date().getFullYear()} Nagika, Nakuli Numerology.
+            Continue learning with numerology lessons, practice activities, and student support.
           </p>
         </section>
 
@@ -256,7 +288,7 @@ export function StudentAuthPage() {
             {mode === 'register' && (
               <>
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#F3E5AB]">
+                  <label className="mb-2 block text-base font-bold text-[#FFF3B0]">
                     Full Name *
                   </label>
                   <div className="relative">
@@ -272,7 +304,7 @@ export function StudentAuthPage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#F3E5AB]">
+                  <label className="mb-2 block text-base font-bold text-[#FFF3B0]">
                     Mobile Number *
                   </label>
                   <div className="relative">
@@ -290,7 +322,7 @@ export function StudentAuthPage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#F3E5AB]">
+                  <label className="mb-2 block text-base font-bold text-[#FFF3B0]">
                     Select Course *
                   </label>
                   <div className="relative">
@@ -302,19 +334,18 @@ export function StudentAuthPage() {
                       className={`${inputClass} appearance-none`}
                     >
                       <option value="">Select a course</option>
-                      <option value="Numerology Basics">Numerology Basics</option>
-                      <option value="Advanced Numerology">Advanced Numerology</option>
-                      <option value="Chaldean Numerology">Chaldean Numerology</option>
-                      <option value="Vedic Numerology">Vedic Numerology</option>
-                      <option value="Lo Shu Grid">Lo Shu Grid</option>
+                      {studentCourseOptions.map((title) => (
+                        <option value={title} key={title}>{title}</option>
+                      ))}
                     </select>
                   </div>
+                  <p className="mt-2 text-xs text-[#E6C76B]">You can create your account now. Course enrollment and payment can be completed later.</p>
                 </div>
               </>
             )}
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-[#F3E5AB]">
+              <label className="mb-2 block text-base font-bold text-[#FFF3B0]">
                 Email Address *
               </label>
               <div className="relative">
@@ -331,7 +362,7 @@ export function StudentAuthPage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-[#F3E5AB]">
+              <label className="mb-2 block text-base font-bold text-[#FFF3B0]">
                 Password *
               </label>
               <div className="relative">
@@ -363,7 +394,7 @@ export function StudentAuthPage() {
 
             {mode === 'register' && (
               <div>
-                <label className="mb-2 block text-sm font-semibold text-[#F3E5AB]">
+                <label className="mb-2 block text-base font-bold text-[#FFF3B0]">
                   Confirm Password *
                 </label>
                 <div className="relative">
@@ -414,9 +445,10 @@ export function StudentAuthPage() {
 
             <button
               type="submit"
+              disabled={isSubmitting}
               className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-4 text-sm font-extrabold text-[#080D18] shadow-lg shadow-[#C59B27]/10 transition hover:-translate-y-0.5"
             >
-              {mode === 'register' ? 'Create Student Account' : 'Login to Student Portal'}
+              {isSubmitting ? 'Please wait…' : mode === 'register' ? 'Create Student Account' : 'Login to Student Portal'}
               <ArrowRight size={18} />
             </button>
           </form>

@@ -1,6 +1,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { api } from '../api/client';
 import {
   Sun,
   Sparkles,
@@ -146,6 +147,39 @@ const numberGuidance: Record<number, {
   },
 };
 
+const featureLinks = [
+  {
+    title: "Birth Number & Life Path",
+    description: "Use your date of birth to calculate your core numerology numbers.",
+    icon: Star,
+    href: "/free-numerology-report",
+  },
+  {
+    title: "Numerology Name Calculator",
+    description: "Compare name-number results using Chaldean or Pythagorean values.",
+    icon: UserRound,
+    href: "/calculators/name-number-numerology",
+  },
+  {
+    title: "Lo Shu Grid",
+    description: "View the date digits in the traditional Lo Shu grid arrangement.",
+    icon: Hash,
+    href: "/calculators?type=loshu#working-calculator",
+  },
+  {
+    title: "Numerology Match Maker",
+    description: "Compare two Life Path numbers with the birth-date numerology tool.",
+    icon: Heart,
+    href: "/calculators/match-maker",
+  },
+  {
+    title: "Business Name Guidance",
+    description: "Ask about business-name numerology through a consultation enquiry.",
+    icon: BriefcaseBusiness,
+    href: "/services",
+  },
+];
+
 function reduceNumber(value: number): number {
   let result = Math.abs(value);
 
@@ -194,6 +228,7 @@ export default function ExplorePage() {
   const [method, setMethod] = useState<Method>("chaldean");
   const [reading, setReading] = useState<Reading | null>(null);
   const [error, setError] = useState("");
+  const [liked, setLiked] = useState(false);
 
   const today = new Date();
   const todayGuidance = reading
@@ -246,6 +281,7 @@ export default function ExplorePage() {
 
   const handleShare = () => {
     if (!reading || !todayGuidance) return;
+    void api.logSiteEvent('share', '/explore').catch(() => {});
 
     const message = [
       "My Today's Numerology Reading",
@@ -255,7 +291,7 @@ export default function ExplorePage() {
       `Today's Number: ${reading.dailyNumber}`,
       `Daily Theme: ${todayGuidance.title}`,
       `Lucky Colour: ${todayGuidance.colour}`,
-      "Discover your daily numerology at Nagaika Numerology.",
+      "Discover your daily numerology at Nakshatra Numerology.",
     ].join("\n");
 
     window.open(
@@ -276,17 +312,16 @@ export default function ExplorePage() {
         <header className="mb-10 text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#C9A44C]/30 bg-[#C9A44C]/10 px-4 py-2 text-xs font-bold uppercase tracking-[.2em] text-[#E8C66A]">
             <Sparkles size={15} />
-            Nagaika • Nakuli Numerology
+            Garuda • Nakuli Numerology
           </div>
 
           <h1 className="text-3xl font-bold leading-tight text-[#F8F5ED] sm:text-5xl">
-            Today's Numerology
+            Daily Name Numerology Reading
           </h1>
 
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-[#C4CAD4] sm:text-base">
-            Discover the energy of your name for today.
-            Explore your daily number, traditional guidance,
-            lucky colour and positive affirmation.
+            Explore today's name numerology reading using Chaldean or Pythagorean values, then see
+            the date-based number and its traditional reflection.
           </p>
 
           <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#C9A44C]/30 bg-[#172238] px-4 py-2 text-sm text-[#E8C66A]">
@@ -294,6 +329,44 @@ export default function ExplorePage() {
             {formatDate(today)}
           </div>
         </header>
+
+        <section id="featured-tools" className="mb-10 scroll-mt-24">
+          <div className="mb-6 text-center">
+            <p className="text-xs font-bold uppercase tracking-[.2em] text-[#E8C66A]">
+              Explore Features
+            </p>
+            <h2 className="mt-2 text-2xl font-bold sm:text-3xl">
+              Choose a Numerology Tool
+            </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#C4CAD4]">
+              Select a feature to open its details or the matching calculator.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {featureLinks.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <Link
+                  key={feature.title}
+                  to={feature.href}
+                  className="group rounded-2xl border border-[#C9A44C]/25 bg-[#101827] p-5 transition hover:-translate-y-1 hover:border-[#C9A44C]/60"
+                >
+                  <Icon className="text-[#E8C66A]" size={23} />
+                  <h3 className="mt-4 font-bold text-white group-hover:text-[#E8C66A]">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-[#C4CAD4]">
+                    {feature.description}
+                  </p>
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#E8C66A]">
+                    Open Feature <ChevronRight size={14} />
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Name input form */}
         <section className="mx-auto max-w-2xl rounded-3xl border border-[#C9A44C]/30 bg-[#101827] p-6 shadow-2xl sm:p-9">
@@ -303,11 +376,11 @@ export default function ExplorePage() {
             </div>
 
             <h2 className="text-2xl font-bold">
-              Get Your Daily Reading
+              Get Your Daily Name Numerology Reading
             </h2>
 
             <p className="mt-2 text-sm text-[#C4CAD4]">
-              Enter your name to discover your numerology for today.
+              Enter your name for a Chaldean or Pythagorean daily name numerology reading.
             </p>
           </div>
 
@@ -418,7 +491,7 @@ export default function ExplorePage() {
             {/* Number cards */}
             <div className="grid gap-4 sm:grid-cols-3">
               <NumberCard
-                label="Your Name Number"
+                label="Your Numerology Name Number"
                 number={reading.nameNumber}
                 detail={`${reading.method === "chaldean" ? "Chaldean" : "Pythagorean"} method`}
                 icon={<UserRound size={20} />}
@@ -518,6 +591,21 @@ export default function ExplorePage() {
             {/* Share and reset */}
             <div className="flex flex-col justify-center gap-3 sm:flex-row">
               <button
+                type="button"
+                onClick={() => {
+                  if (liked) return;
+                  const likeKey = `liked:${reading.date}:${reading.nameNumber}`;
+                  if (!localStorage.getItem(likeKey)) {
+                    localStorage.setItem(likeKey, '1');
+                    void api.logSiteEvent('like', '/explore').catch(() => {});
+                  }
+                  setLiked(true);
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9A44C]/50 bg-[#172238] px-7 py-3 font-semibold text-[#E8C66A]"
+              >
+                <Heart size={17} /> {liked ? 'Liked' : 'Like this reading'}
+              </button>
+              <button
                 onClick={handleShare}
                 className="rounded-xl bg-[#C9A44C] px-7 py-3 font-bold text-[#101827] transition hover:brightness-110"
               >
@@ -562,7 +650,7 @@ export default function ExplorePage() {
         {!reading && (
           <section className="mx-auto mt-12 max-w-4xl">
             <h2 className="mb-6 text-center text-2xl font-bold">
-              How Today's Numerology Works
+              How Today's Name Numerology Works
             </h2>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -592,22 +680,126 @@ export default function ExplorePage() {
           <Sparkles className="mx-auto text-[#E8C66A]" size={27} />
 
           <h2 className="mt-3 text-xl font-bold">
-            Make Every Day Meaningful
+            Explore Another Number Theme
           </h2>
 
           <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#C4CAD4]">
-            Visit Nagaika Numerology whenever you want to explore
-            your daily number and discover a fresh perspective.
+            Return to compare a name number or view the date-based numerology theme for today.
           </p>
 
           <Link
             to="/contact"
             className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#C9A44C] px-6 py-3 text-sm font-bold text-[#101827] transition hover:brightness-110"
           >
-            Contact Nagaika
+            Contact Garuda
             <ChevronRight size={17} />
           </Link>
         </section>
+
+{/* Bottom Link Directory - Drik Panchang Style */}
+<section className="mt-16 border-t border-[#C9A44C]/30 bg-[#101827] px-5 py-12 sm:px-8">
+  <div className="mx-auto max-w-7xl">
+
+    <div className="mb-10">
+      <h2 className="text-center text-2xl font-bold text-[#E8C66A] sm:text-3xl">
+        Explore Nakshatra Numerology
+      </h2>
+      <p className="mt-3 text-center text-sm text-[#C4CAD4]">
+        Discover our numerology tools, astrology services and learning resources.
+      </p>
+    </div>
+
+    <div className="grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+
+      {/* Numerology */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          ✨ Numerology
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/today" className="hover:text-[#E8C66A]">Daily Numerology</Link></li>
+          <li><Link to="/calculators/name-number-numerology" className="hover:text-[#E8C66A]">Numerology Name Calculator</Link></li>
+          <li><Link to="/horoscope" className="hover:text-[#E8C66A]">Numerology Horoscope</Link></li>
+          <li><Link to="/services" className="hover:text-[#E8C66A]">Numerology Consultation</Link></li>
+        </ul>
+      </div>
+
+      {/* Calculators */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          🔢 Calculators
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/free-numerology-report" className="hover:text-[#E8C66A]">Numerology Calculator by Date of Birth</Link></li>
+          <li><Link to="/free-numerology-report" className="hover:text-[#E8C66A]">Birth Number Calculator</Link></li>
+          <li><Link to="/calculators/name-number-numerology" className="hover:text-[#E8C66A]">Name Number Calculator</Link></li>
+          <li><Link to="/calculators?type=loshu#working-calculator" className="hover:text-[#E8C66A]">Lo Shu Grid Calculator</Link></li>
+        </ul>
+      </div>
+
+      {/* Astrology */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          🌙 Astrology
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/free-numerology-report" className="hover:text-[#E8C66A]">Free Birth-Date Report</Link></li>
+          <li><Link to="/horoscope" className="hover:text-[#E8C66A]">Numerology Forecast</Link></li>
+          <li><Link to="/marriage-compatibility" className="hover:text-[#E8C66A]">Marriage Compatibility</Link></li>
+          <li><Link to="/services" className="hover:text-[#E8C66A]">Astrology Services</Link></li>
+        </ul>
+      </div>
+
+      {/* Learning */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          📚 Learning
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/numerology-guides" className="hover:text-[#E8C66A]">Numerology Basics</Link></li>
+          <li><Link to="/blog" className="hover:text-[#E8C66A]">Numerology Articles</Link></li>
+          <li><Link to="/student-login" className="hover:text-[#E8C66A]">Student Portal</Link></li>
+          <li><Link to="/media" className="hover:text-[#E8C66A]">Videos & Media</Link></li>
+        </ul>
+      </div>
+
+      {/* Company */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          🏢 Company
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/about" className="hover:text-[#E8C66A]">About Us</Link></li>
+          <li><Link to="/why-choose-us" className="hover:text-[#E8C66A]">Why Choose Us</Link></li>
+          <li><Link to="/services" className="hover:text-[#E8C66A]">Our Services</Link></li>
+          <li><Link to="/contact" className="hover:text-[#E8C66A]">Contact Us</Link></li>
+        </ul>
+      </div>
+
+      {/* Reports */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          📄 Reports & Booking
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/free-numerology-report" className="hover:text-[#E8C66A]">Free Birth-Date Report</Link></li>
+          <li><Link to="/marriage-compatibility" className="hover:text-[#E8C66A]">Marriage Report</Link></li>
+          <li><Link to="/enquiry" className="hover:text-[#E8C66A]">Book a Consultation</Link></li>
+          <li><Link to="/contact" className="hover:text-[#E8C66A]">Get in Touch</Link></li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div className="mt-12 border-t border-white/10 pt-6 text-center">
+      <p className="text-xs text-[#9DA7B7]">
+        Explore free numerology calculators, Life Path guides, and marriage compatibility consultations in Bengaluru.
+      </p>
+    </div>
+
+  </div>
+</section>
+
       </div>
 
       {/* Bottom navigation */}
@@ -616,7 +808,7 @@ export default function ExplorePage() {
           <BottomLink to="/today" icon={<Sun size={19} />} label="Today" active />
           <BottomLink to="/calculators" icon={<Calculator size={19} />} label="Calculators" />
           <BottomLink to="/explore" icon={<Sparkles size={19} />} label="Explore" />
-          <BottomLink to="/free-kundali" icon={<Hash size={19} />} label="Reports" />
+          <BottomLink to="/free-numerology-report" icon={<Hash size={19} />} label="Free Report" />
           <BottomLink to="/contact" icon={<Star size={19} />} label="Contact" />
         </div>
       </nav>

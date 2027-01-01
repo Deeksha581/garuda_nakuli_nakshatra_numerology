@@ -2,122 +2,64 @@
 import {
   Sparkles,
   Moon,
-  Heart,
-  Smartphone,
-  Car,
-  CalendarDays,
   Grid3X3,
-  Star,
-  BookOpen,
-  ArrowRight,
-  Hash,
-  Sun,
   Calculator,
+  ArrowRight,
+  Heart,
+  Hash,
+  Share2,
+  Download,
 } from 'lucide-react';
 
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { NumerologyCalculator } from '../components/NumerologyCalculator';
-
-const calculatorTools = [
-  {
-    id: 'birth-numerology',
-    title: 'Birth Number & Life Path',
-    description:
-      'Discover your birth number and life path number using your date of birth.',
-    icon: CalendarDays,
-    category: 'Birth Numerology',
-  },
-  {
-    id: 'name-numerology',
-    title: 'Name Numerology',
-    description:
-      'Explore your name number through Pythagorean and Chaldean systems.',
-    icon: Moon,
-    category: 'Name Analysis',
-  },
-  {
-    id: 'mobile-numerology',
-    title: 'Mobile Number Numerology',
-    description:
-      'Calculate the root number of your mobile number and explore its traditional meaning.',
-    icon: Smartphone,
-    category: 'Number Analysis',
-  },
-  {
-    id: 'loshu-grid',
-    title: 'Lo Shu Grid Calculator',
-    description:
-      'Study the number patterns and missing numbers in your date of birth.',
-    icon: Grid3X3,
-    category: 'Birth Numerology',
-  },
-  {
-    id: 'personal-year',
-    title: 'Personal Year Number',
-    description:
-      'Calculate your personal year number and explore its traditional interpretation.',
-    icon: Sun,
-    category: 'Yearly Numerology',
-  },
-  {
-    id: 'vehicle-number',
-    title: 'Vehicle Number Numerology',
-    description:
-      'Calculate the numerological value of your vehicle registration number.',
-    icon: Car,
-    category: 'Number Analysis',
-  },
-  {
-    id: 'compatibility',
-    title: 'Marriage Compatibility',
-    description:
-      'Compare two birth numbers and explore traditional numerology compatibility.',
-    icon: Heart,
-    category: 'Compatibility',
-  },
-  {
-    id: 'lucky-number',
-    title: 'Lucky Number Calculator',
-    description:
-      'Explore your birth number, destiny number and associated lucky numbers.',
-    icon: Star,
-    category: 'Personal Numerology',
-  },
-];
+import { KUNDALI_CALCULATOR, NUMEROLOGY_CALCULATORS } from '../data/numerologyCalculators';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const explanations = [
   {
-    title: 'Birth Number and Life Path Number',
-    text: 'The birth number is calculated from the day of birth. The life path number is calculated using the complete date of birth. In traditional numerology, these numbers are associated with personality themes and life direction.',
+    title: 'Angel Numbers → Cosmic Winks',
+    text: 'Seeing 1111, 444, 888? The universe is winking at you. Enter a repeated 3–6 digit sequence to see its traditional symbolic theme — cosmic winks, not predictions. Your Main Character Era might be loading.',
   },
   {
-    title: 'Name Numerology',
-    text: 'Name numerology assigns numerical values to the letters in a name. Pythagorean and Chaldean numerology use different letter-value systems and interpretations.',
+    title: 'Name Numerology → Main Character Code',
+    text: 'Your name holds a vibration code. Compare Chaldean (ancient/OG) and Pythagorean (modern/standard) name numbers. Spelling tweaks = Glow Up your vibration. Luckmaxxing activated.',
   },
   {
-    title: 'Mobile Number Numerology',
-    text: 'Mobile number numerology adds the digits of a phone number to obtain a root number. Some traditional numerology practices interpret this number symbolically.',
+    title: 'Lo Shu Grid → Spiritual Ick / OP Stats',
+    text: 'Your birth date digits mapped to a 3×3 grid. Missing numbers = your Spiritual Icks (growth edges). Repeated numbers = your OP Stats (strengths). Not a flaw — a feature map.',
   },
   {
-    title: 'Lo Shu Grid',
-    text: 'The Lo Shu Grid arranges the digits of a date of birth in a traditional 3 × 3 pattern. It is used to examine repeated, present and missing digits.',
+    title: 'Match Maker → Green Flag Scanner',
+    text: 'Compare two Life Path numbers from birth dates. Green Flag = vibe aligns. Beige Flag = neutral. Red Flag = friction zones. Not a verdict — a vibe check for situationships or soulmates.',
   },
   {
-    title: 'Personal Year Number',
-    text: 'The personal year number is calculated using the day and month of birth together with the current calendar year. It is traditionally associated with yearly themes.',
+    title: 'Vehicle Number → Whip Vibe Check',
+    text: 'Your ride has a vibration too. Reduce registration digits to a single number. Whip Vibe Check for safe journeys. Letters ignored, energy counted.',
   },
 ];
 
 const popularCalculators = [
-  ['Birth Number', '#birth-numerology'],
-  ['Name Numerology', '#name-numerology'],
+  ['Numerology Calculator by Date of Birth', '/free-numerology-report'],
+  ['Numerology Name Calculator', '/calculators/name-number-numerology'],
+  ['1111 Meaning & Angel Numbers', '#angel-number'],
   ['Lo Shu Grid', '#loshu-grid'],
-  ['Mobile Numerology', '#mobile-numerology'],
-  ['Marriage Compatibility', '#compatibility'],
-  ['Personal Year', '#personal-year'],
+  ['Match Maker', '/calculators/match-maker'],
+  ['Vehicle Number', '#vehicle-number'],
+  ['Kundali Matching', '/kundali-matching'],
 ];
 
 export function CalculatorPage() {
+  const { t } = useLanguage();
+  const { search } = useLocation();
+  const requestedType = new URLSearchParams(search).get('type');
+  if (requestedType === 'name') {
+    return <Navigate to="/calculators/name-number-numerology" replace />;
+  }
+  if (requestedType === 'compatibility') {
+    return <Navigate to="/calculators/match-maker" replace />;
+  }
+
   return (
     <main className="min-h-screen bg-[#080D18] text-white">
 
@@ -135,17 +77,15 @@ export function CalculatorPage() {
           <div>
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#C59B27]/40 bg-[#111B2D] px-4 py-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
               <Sparkles size={15} />
-              Naganiaka, Nakuli Numerology
+              Gen Z Numerology • Quick Vibe Checks
             </div>
 
             <h1 className="font-display text-3xl font-bold leading-tight text-[#F3E5AB] sm:text-4xl lg:text-5xl">
-              Discover the Power of Your Numbers
+              {t('Find Your Main Character Code: Name, Birth Date & Cosmic Winks')}
             </h1>
 
             <p className="mt-4 max-w-2xl text-sm leading-7 text-[#C6C9D2] sm:text-base">
-              Explore traditional numerology calculations for your birth date,
-              name, mobile number, personal year and more. Discover the
-              symbolic meaning behind your numbers.
+              {t('Quick checks, clear math: calculate your Main Character Code (Name Number), Core Vibe (Life Path), Spiritual Icks (Lo Shu), Cosmic Winks (1111/444/888), and Green Flag compatibility. No destiny verdicts — just vibe checks.')}
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -153,7 +93,7 @@ export function CalculatorPage() {
                 href="#all-calculators"
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-6 py-3 text-sm font-bold text-[#080D18] shadow-md transition hover:-translate-y-0.5"
               >
-                Explore Calculators
+                {t('Run Your Vibe Checks')}
                 <ArrowRight size={16} />
               </a>
 
@@ -161,7 +101,7 @@ export function CalculatorPage() {
                 to="/contact"
                 className="rounded-xl border border-[#C59B27]/50 bg-[#111B2D] px-6 py-3 text-sm font-bold text-[#F3E5AB] transition hover:bg-[#25334A]"
               >
-                Talk to a Numerologist
+                {t('Book a Vibe Reading')}
               </Link>
             </div>
           </div>
@@ -198,9 +138,9 @@ export function CalculatorPage() {
       <section className="relative mx-auto grid max-w-screen-xl grid-cols-1 gap-4 px-5 py-7 sm:grid-cols-3 lg:px-8">
 
         {[
-          ['10+ Numerology Tools', 'Explore different calculation methods', Calculator],
-          ['Free Calculations', 'Try our available basic calculators', Star],
-          ['Traditional Systems', 'Vedic, Pythagorean and Chaldean', Sparkles],
+          ['5 Vibe Checks', 'Main Character Code, Core Vibe, Cosmic Winks, Spiritual Icks, Green Flags', Calculator],
+          ['Free & Instant', 'No email, no account, browser-only calculations', Sparkles],
+          ['Traditional + Gen Z', 'Chaldean/Pythagorean, Lo Shu, 36-Guna — remapped for your feed', Hash],
         ].map(([title, description, Icon]) => {
           const FeatureIcon = Icon as typeof Calculator;
 
@@ -215,10 +155,10 @@ export function CalculatorPage() {
 
               <div>
                 <h3 className="text-sm font-bold text-[#F3E5AB]">
-                  {title as string}
+                  {t(title as string)}
                 </h3>
                 <p className="mt-1 text-xs text-[#B9C2D0]">
-                  {description as string}
+                  {t(description as string)}
                 </p>
               </div>
             </div>
@@ -238,14 +178,14 @@ export function CalculatorPage() {
 
           <nav className="flex flex-col">
             {[
-              ['All Calculators', '#all-calculators'],
-              ['Birth Numerology', '#birth-numerology'],
-              ['Name Numerology', '#name-numerology'],
-              ['Mobile Numerology', '#mobile-numerology'],
-              ['Lo Shu Grid', '#loshu-grid'],
-              ['Compatibility', '#compatibility'],
-              ['Vehicle Number', '#vehicle-number'],
-              ['Personal Year', '#personal-year'],
+              ['All Vibe Checks', '#all-calculators'],
+              ['Cosmic Winks (1111/444/888)', '#angel-number'],
+              ['Main Character Code (Name)', '#name-numerology'],
+              ['Spiritual Icks / OP Stats (Lo Shu)', '#loshu-grid'],
+              ['Green Flag Scanner (Match Maker)', '#match-maker'],
+              ['Whip Vibe Check (Vehicle)', '#vehicle-number'],
+              ['36-Guna Vibe Check (Kundali)', '/kundali-matching'],
+              ['Shareable Vibe Card', '/vibe-card'],
             ].map(([label, href]) => (
               <a
                 key={href}
@@ -257,57 +197,68 @@ export function CalculatorPage() {
             ))}
           </nav>
 
-          <div className="mt-6 border-t border-[#C59B27]/25 pt-5">
-            <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#E6C76B]">
-              Our Services
-            </h3>
-
-            <p className="text-xs leading-7 text-[#B9C2D0]">
-              Personal Numerology<br />
-              Name Correction<br />
-              Marriage Numerology<br />
-              Career Guidance<br />
-              Business Numerology
-            </p>
-
-            <Link
-              to="/services"
-              className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#E6C76B]"
-            >
-              View Services <ArrowRight size={13} />
-            </Link>
-          </div>
         </aside>
 
         {/* Centre section */}
         <div className="min-w-0">
 
+          <section id="working-calculator" className="scroll-mt-24">
+            <div className="mb-5">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
+                Your Vibe Check Journey
+              </p>
+              <h2 className="font-display mt-2 text-2xl font-bold text-[#F3E5AB]">
+                Run Your Vibe Check
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-[#B9C2D0]">
+                Pick a check below or enter your details. All calculations happen in your browser — private, instant, free.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-4 shadow-sm sm:p-7">
+              <NumerologyCalculator />
+            </div>
+          </section>
+
           <section id="all-calculators" className="scroll-mt-24">
 
             <div className="mb-5">
               <p className="text-xs font-extrabold uppercase tracking-widest text-[#E6C76B]">
-                ✨ Free Numerology Tools
+                ✨ Free Vibe Checks
               </p>
 
               <h2 className="font-display mt-2 text-2xl font-bold text-[#F3E5AB] sm:text-3xl">
-                Explore All Calculators
+                {t('Explore All Vibe Checks')}
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-[#B9C2D0]">
-                Choose a calculator to explore its purpose and traditional method.
+                Five quick checks + 36-Guna Kundali. Each tool shows its method and where it stops. No destiny verdicts.
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
-              {calculatorTools.map((tool) => {
+              {NUMEROLOGY_CALCULATORS.map((tool) => {
                 const Icon = tool.icon;
 
                 return (
-                  <a
+                  <Link
                     id={tool.id}
                     key={tool.id}
-                    href="#working-calculator"
+                    to={tool.href}
+                    onClick={(e) => {
+                      if (tool.type === 'name' || tool.type === 'compatibility') return;
+                      e.preventDefault();
+                      const params = new URLSearchParams(window.location.search);
+                      params.set('type', tool.type);
+                      window.history.pushState(
+                        {},
+                        '',
+                        `${window.location.pathname}?${params.toString()}#working-calculator`
+                      );
+                      document.getElementById('working-calculator')?.scrollIntoView({ behavior: 'smooth' });
+                      // Trigger a custom event to notify the calculator component
+                      window.dispatchEvent(new CustomEvent('calculator-type-change', { detail: tool.type }));
+                    }}
                     className="group scroll-mt-28 overflow-hidden rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#D5A84C] hover:shadow-lg"
                   >
                     <div className="flex items-center justify-between">
@@ -326,43 +277,71 @@ export function CalculatorPage() {
                     </p>
 
                     <h3 className="mt-2 text-base font-bold text-[#F3E5AB]">
-                      {tool.title}
+                      {t(tool.title)}
                     </h3>
 
                     <p className="mt-2 text-xs leading-6 text-[#B9C2D0]">
-                      {tool.description}
+                      {t(tool.description)}
                     </p>
 
                     <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#E6C76B]">
-                      Explore Tool <ArrowRight size={13} />
+                      {t('Explore Tool')} <ArrowRight size={13} />
                     </span>
-                  </a>
+                  </Link>
                 );
               })}
-            </div>
-          </section>
-
-          {/* Existing working calculator */}
-          <section
-            id="working-calculator"
-            className="mt-10 scroll-mt-24"
-          >
-            <div className="mb-5">
-              <p className="text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
-                Your Numerology Journey
-              </p>
-
-              <h2 className="font-display mt-2 text-2xl font-bold text-[#F3E5AB]">
-                Free Numerology Calculation
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-[#B9C2D0]">
-                Enter your details below to explore your numerology results.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-4 shadow-sm sm:p-7">
-              <NumerologyCalculator />
+              <Link
+                to="/free-numerology-report"
+                className="group scroll-mt-28 overflow-hidden rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#D5A84C] hover:shadow-lg"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="rounded-xl bg-[#25334A] p-3 text-[#E6C76B]">
+                    <Calculator size={24} />
+                  </div>
+                  <ArrowRight
+                    size={18}
+                    className="text-[#9AA7BA] transition group-hover:translate-x-1 group-hover:text-[#E6C76B]"
+                  />
+                </div>
+                <p className="mt-4 text-[10px] font-bold uppercase tracking-wider text-[#E6C76B]">
+                  Birth Numerology
+                </p>
+                <h3 className="mt-2 text-base font-bold text-[#F3E5AB]">
+                  Numerology Calculator by Date of Birth
+                </h3>
+                <p className="mt-2 text-xs leading-6 text-[#B9C2D0]">
+                  Calculate a Life Path number, Birthday Number and Lo Shu grid from a birth date.
+                </p>
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#E6C76B]">
+                  Open Report <ArrowRight size={13} />
+                </span>
+              </Link>
+              <Link
+                to={KUNDALI_CALCULATOR.href}
+                className="group scroll-mt-28 overflow-hidden rounded-2xl border border-[#C59B27]/40 bg-[#111B2D] p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#D5A84C] hover:shadow-lg"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="rounded-xl bg-[#25334A] p-3 text-[#E6C76B] transition group-hover:bg-[#C59B27]/20 group-hover:text-[#F3E5AB]">
+                    <KUNDALI_CALCULATOR.icon size={24} />
+                  </div>
+                  <ArrowRight
+                    size={18}
+                    className="text-[#9AA7BA] transition group-hover:translate-x-1 group-hover:text-[#E6C76B]"
+                  />
+                </div>
+                <p className="mt-4 text-[10px] font-bold uppercase tracking-wider text-[#E6C76B]">
+                  {KUNDALI_CALCULATOR.category}
+                </p>
+                <h3 className="mt-2 text-base font-bold text-[#F3E5AB]">
+                  {t(KUNDALI_CALCULATOR.title)}
+                </h3>
+                <p className="mt-2 text-xs leading-6 text-[#B9C2D0]">
+                  {t(KUNDALI_CALCULATOR.description)}
+                </p>
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#E6C76B]">
+                  Open Calculator <ArrowRight size={13} />
+                </span>
+              </Link>
             </div>
           </section>
 
@@ -370,13 +349,12 @@ export function CalculatorPage() {
           <section className="mt-12">
 
             <h2 className="font-display text-2xl font-bold text-[#F3E5AB]">
-              How Do Numerology Calculators Work?
+              How Do Vibe Checks Work? (The Method, Not Magic)
             </h2>
 
             <p className="mt-3 text-sm leading-7 text-[#B9C2D0]">
-              Numerology uses number-reduction methods and traditional
-              letter-number associations to produce symbolic interpretations.
-              Explore the following calculation methods.
+              Numerology uses number-reduction and letter-value systems to produce symbolic themes.
+              {t('Each check below shows its math and its limits.')}
             </p>
 
             <div className="mt-6 space-y-4">
@@ -386,7 +364,7 @@ export function CalculatorPage() {
                   className="rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-5 shadow-sm"
                 >
                   <h3 className="font-bold text-[#F3E5AB]">
-                    {index + 1}. {item.title}
+                    {index + 1}. {t(item.title)}
                   </h3>
 
                   <p className="mt-2 text-sm leading-7 text-[#B9C2D0]">
@@ -401,24 +379,24 @@ export function CalculatorPage() {
           <section className="mt-10 overflow-hidden rounded-2xl border border-[#C59B27]/40 bg-gradient-to-r from-[#111B2D] to-[#17243B] p-6 sm:p-8">
 
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#111B2D] text-[#E6C76B] shadow-sm">
-              <BookOpen size={25} />
+              <Sparkles size={25} />
             </div>
 
             <h2 className="font-display mt-4 text-2xl font-bold text-[#F3E5AB]">
-              Need a Detailed Numerology Reading?
+              Need a Deep-Dive Vibe Reading?
             </h2>
 
             <p className="mt-3 max-w-2xl text-sm leading-7 text-[#B9C2D0]">
-              Get personalised guidance for name analysis, marriage,
-              career, business and important life decisions through
-              a one-to-one consultation.
+              Get personalised guidance for name glow-up, relationship green flags,
+              career era timing, business name CEO energy, and major life decisions.
+              One-to-one, no cookie-cutter scripts.
             </p>
 
             <Link
               to="/contact"
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-3 text-sm font-bold text-[#080D18] shadow-md transition hover:-translate-y-0.5"
             >
-              Book a Consultation <ArrowRight size={16} />
+              Book Your Vibe Reading <ArrowRight size={16} />
             </Link>
           </section>
         </div>
@@ -426,18 +404,27 @@ export function CalculatorPage() {
         {/* Right sidebar */}
         <aside className="flex h-fit flex-col gap-5">
 
-          {/* Popular calculators */}
+          {/* Popular vibe checks */}
           <div className="rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-5 shadow-sm">
 
             <div className="flex items-center gap-2">
-              <Star size={18} className="text-[#C18B2E]" />
+              <Sparkles size={18} className="text-[#C18B2E]" />
               <h2 className="text-sm font-bold text-[#F3E5AB]">
-                Popular Calculators
+                Popular Vibe Checks
               </h2>
             </div>
 
             <div className="mt-4 flex flex-col">
-              {popularCalculators.map(([label, href]) => (
+              {[
+                ['Main Character Code (Name)', '/calculators/name-number-numerology'],
+                ['Core Vibe (Life Path by DOB)', '/free-numerology-report'],
+                ['Cosmic Winks (1111/444/888)', '#angel-number'],
+                ['Spiritual Icks / OP Stats (Lo Shu)', '#loshu-grid'],
+                ['Green Flag Scanner (Match Maker)', '/calculators/match-maker'],
+                ['Whip Vibe Check (Vehicle)', '#vehicle-number'],
+                ['36-Guna Vibe Check (Kundali)', '/kundali-matching'],
+                ['Shareable Vibe Card', '/vibe-card'],
+              ].map(([label, href]) => (
                 <a
                   key={href}
                   href={href}
@@ -449,41 +436,52 @@ export function CalculatorPage() {
             </div>
           </div>
 
-          {/* Life path numbers */}
+          {/* Core Vibe Numbers 1–9 */}
           <div className="rounded-2xl border border-[#C59B27]/25 bg-[#111B2D] p-5 shadow-sm">
 
             <div className="flex items-center gap-2 text-[#E6C76B]">
-              <Hash size={22} />
+              <Grid3X3 size={22} />
               <h2 className="text-sm font-bold text-[#F3E5AB]">
-                Life Path Numbers 1–9
+                Core Vibe Numbers 1–9
               </h2>
             </div>
 
             <p className="mt-3 text-xs leading-6 text-[#B9C2D0]">
-              Explore the traditional symbolic associations of numbers
-              one through nine.
+              Each number = a Main Character archetype. 1=CEO Energy, 2=Pookie Energy, 3=Creative Genius,
+              4=Built Different, 5=Chaotic Good, 6=Green Flag, 7=Mysterious/Deep, 8=Sigma Grindset, 9=Old Soul.
             </p>
 
             <div className="mt-4 grid grid-cols-3 gap-2">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((number) => (
+              {[
+                [1, 'CEO'],
+                [2, 'Pookie'],
+                [3, 'Creative'],
+                [4, 'Built Diff'],
+                [5, 'Chaotic Good'],
+                [6, 'Green Flag'],
+                [7, 'Deep Thinker'],
+                [8, 'Sigma'],
+                [9, 'Old Soul'],
+              ].map(([number, label]) => (
                 <div
                   key={number}
-                  className="flex h-10 items-center justify-center rounded-lg border border-[#C59B27]/25 bg-[#25334A] text-sm font-bold text-[#F3E5AB]"
+                  className="flex flex-col items-center justify-center rounded-lg border border-[#C59B27]/25 bg-[#25334A] text-xs font-bold text-[#F3E5AB] p-2"
                 >
-                  {number}
+                  <span className="text-lg">{number}</span>
+                  <span className="text-[9px] uppercase tracking-wide">{label}</span>
                 </div>
               ))}
             </div>
 
             <Link
-              to="/life-path"
+              to="/blog"
               className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#E6C76B]"
             >
-              Explore Life Path <ArrowRight size={13} />
+              Read Number Archetypes <ArrowRight size={13} />
             </Link>
           </div>
 
-          {/* Personal guidance */}
+          {/* Deep-dive vibe reading */}
           <div className="rounded-2xl border border-[#C59B27]/40 bg-gradient-to-br from-[#17243B] to-[#111B2D] p-5">
 
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#111B2D] text-[#E6C76B] shadow-sm">
@@ -491,33 +489,25 @@ export function CalculatorPage() {
             </div>
 
             <h2 className="mt-3 text-base font-bold text-[#F3E5AB]">
-              Personal Guidance
+              Deep-Dive Vibe Reading
             </h2>
 
             <p className="mt-2 text-xs leading-6 text-[#B9C2D0]">
-              Connect with our team for detailed numerology consultation.
+              Name glow-up, relationship green flags, career era timing, business CEO energy.
+              One-to-one on Zoom, WhatsApp, or phone. No scripts — just your numbers.
             </p>
 
             <Link
               to="/contact"
               className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#C59B27] px-4 py-2.5 text-xs font-bold text-[#080D18] transition hover:bg-[#E6C76B]"
             >
-              Contact Us <ArrowRight size={13} />
+              Book Your Reading <ArrowRight size={13} />
             </Link>
           </div>
 
         </aside>
       </div>
 
-      {/* Disclaimer */}
-      <section className="relative border-t border-[#C59B27]/30 bg-[#080D18] px-5 py-7 text-center">
-        <p className="mx-auto max-w-4xl text-xs leading-6 text-[#B9C2D0]">
-          Numerology calculations and interpretations are based on
-          traditional systems and are intended for educational and
-          personal-interest purposes. They are not scientific predictions
-          or a substitute for professional advice.
-        </p>
-      </section>
     </main>
   );
 }
