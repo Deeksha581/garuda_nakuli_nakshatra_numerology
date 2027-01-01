@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import handler from '../api/[...path].js';
+
+test('Vercel SPA fallback leaves API routes available to functions', () => {
+  const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const [spaRewrite] = config.rewrites;
+  const sourcePattern = spaRewrite.source.match(/^\/:path\((.*)\)$/);
+  assert.ok(sourcePattern, 'SPA rewrite should use a named path pattern');
+  const matchesSpaFallback = new RegExp(`^/${sourcePattern[1]}$`);
+
+  assert.equal(spaRewrite.destination, '/index.html');
+  assert.equal(matchesSpaFallback.test('/admin'), true);
+  assert.equal(matchesSpaFallback.test('/api'), false);
+  assert.equal(matchesSpaFallback.test('/api/heartbeat'), false);
+});
 
 function createResponse() {
   return {
